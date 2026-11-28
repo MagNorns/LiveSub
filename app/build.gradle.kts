@@ -56,8 +56,19 @@ android {
         }
     }
 
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("keystore/livesub.p12")
+            storePassword = "livesub2026"
+            keyAlias = "livesub"
+            keyPassword = "livesub2026"
+            storeType = "PKCS12"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("fixed")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -66,8 +77,8 @@ android {
             )
         }
         debug {
+            signingConfig = signingConfigs.getByName("fixed")
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
         }
     }
 
