@@ -91,12 +91,16 @@ class CaptureService : Service() {
             0
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, serviceType)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, serviceType)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            isRunning = true
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground 失败: ${e.message}", e)
         }
-        isRunning = true
 
         // 步骤 2：若为系统内录，在 startForeground 之后获取 MediaProjection
         if (!useMic) {
@@ -109,29 +113,38 @@ class CaptureService : Service() {
             }
 
             if (resultCode != 0 && resultData != null) {
-                val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                mediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
+                try {
+                    val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                    mediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
 
-                // 防僵尸浮窗：注册 Callback 监控外部关闭或 App 退出演示
-                mediaProjection?.registerCallback(object : MediaProjection.Callback() {
-                    override fun onStop() {
-                        super.onStop()
-                        Log.i(TAG, "MediaProjection 被系统或用户停止，自动清理浮窗并停止服务")
-                        stopCaptureService()
-                    }
-                }, Handler(Looper.getMainLooper()))
+                    // 注册 Callback 监听投射状态
+                    mediaProjection?.registerCallback(object : MediaProjection.Callback() {
+                        override fun onStop() {
+                            super.onStop()
+                            Log.i(TAG, "MediaProjection 停止")
+                            // 切屏导致内录中断时不强杀浮窗，在浮窗上给出明确引导
+                            serviceScope.launch(Dispatchers.Main) {
+                                overlayManager?.showError("内录已断开（请在弹窗选【整个屏幕】或改用麦克风）")
+                            }
+                        }
+                    }, Handler(Looper.getMainLooper()))
+                } catch (e: Exception) {
+                    Log.e(TAG, "getMediaProjection 异常: ${e.message}", e)
+                }
             } else {
                 Log.e(TAG, "未能获取有效的 MediaProjection 授权数据")
-                stopCaptureService()
-                return START_NOT_STICKY
             }
         }
 
         // 初始化悬浮窗
-        overlayManager = FloatingOverlayManager(this) {
-            stopCaptureService()
+        try {
+            overlayManager = FloatingOverlayManager(this) {
+                stopCaptureService()
+            }
+            overlayManager?.show(prefs.fontSizeSp, prefs.opacityPercent)
+        } catch (e: Exception) {
+            Log.e(TAG, "初始化悬浮窗异常: ${e.message}", e)
         }
-        overlayManager?.show(prefs.fontSizeSp, prefs.opacityPercent)
 
         // 初始化 API 客户端
         deepSeekClient = DeepSeekClient(

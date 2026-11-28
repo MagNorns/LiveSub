@@ -13,7 +13,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import com.livesub.databinding.LayoutFloatingOverlayBinding
-import kotlin.math.abs
+import android.view.ContextThemeWrapper
+import com.livesub.R
 
 /**
  * 极简悬浮字幕条管理器
@@ -44,8 +45,10 @@ class FloatingOverlayManager(
     fun show(fontSizeSp: Int, opacityPercent: Int) {
         if (isAttached) return
 
-        binding = LayoutFloatingOverlayBinding.inflate(LayoutInflater.from(context))
-        val view = binding?.root ?: return
+        try {
+            val themedContext = ContextThemeWrapper(context, R.style.Theme_LiveSub)
+            binding = LayoutFloatingOverlayBinding.inflate(LayoutInflater.from(themedContext))
+            val view = binding?.root ?: return
 
         val params = WindowManager.LayoutParams().apply {
             width = WindowManager.LayoutParams.WRAP_CONTENT

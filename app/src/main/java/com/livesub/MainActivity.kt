@@ -181,6 +181,7 @@ class MainActivity : AppCompatActivity() {
             startCaptureService(0, null)
         } else {
             // 系统内录模式：调用无参 createScreenCaptureIntent() 保留 Android 14+ 原生选择
+            Toast.makeText(this, "重要：请在随后的弹窗中选择【整个屏幕】", Toast.LENGTH_LONG).show()
             val mediaProjectionManager =
                 getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projectionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())

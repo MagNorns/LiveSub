@@ -35,7 +35,7 @@
                 android:id="@+id/btnClose"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="关闭悬浮窗"
                 android:padding="3dp"
                 android:src="@drawable/ic_close" />
