@@ -32,6 +32,7 @@ import com.livesub.history.TranscriptSession
 import com.livesub.local.LocalModelCatalog
 import com.livesub.local.LocalModelManager
 import com.livesub.local.LocalModelSpec
+import com.livesub.local.LocalOfflineTranslator
 import com.livesub.net.AiTranslationClient
 import com.livesub.net.ApiProvider
 import com.livesub.service.CaptureService
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var historyDb: HistoryDatabaseHelper
     private lateinit var remoteConfigManager: RemoteConfigManager
     private var cachedRemoteConfig: RemoteAppConfig? = null
+    private var isDownloadingApkUpdate = false
     private val uiScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private var isUpdatingProviderUi = false
@@ -109,7 +111,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        updateHeroAndButtonStatus()
+        updateOrbAndEngineStatus()
         loadEmbeddedNotes()
     }
 
@@ -183,15 +185,28 @@ class MainActivity : AppCompatActivity() {
         updateMiniPreview()
     }
 
+    private fun currentEngineShortTitle(): String {
+        val en = prefs.isEnglishUi
+        val provider = prefs.selectedProvider
+        return if (provider == ApiProvider.LOCAL_FREE) {
+            val spec = LocalModelCatalog.findById(prefs.selectedLocalModelId)
+            if (prefs.localHybridUseCloudTranslate) {
+                "${spec.name} + ${prefs.hybridCloudProvider.label(en)}"
+            } else {
+                spec.name
+            }
+        } else {
+            "${provider.label(en)} (${prefs.getModel(provider)})"
+        }
+    }
+
     private fun applyLanguage() {
         val en = prefs.isEnglishUi
 
-        // 顶部栏
-        binding.tvBrandTag.text = if (en) "Live Captions" else "实时字幕"
         binding.btnToggleLang.text = if (en) "中文" else "EN"
-        binding.btnQuickSwitchEngine.text = if (en) "Engines ›" else "切换引擎 ›"
 
-        // 音源、目标语言与展示
+        // 设置页文案
+        binding.tvSettingsTitle.text = if (en) "Settings & About" else "偏好与关于"
         binding.tvAudioSectionTitle.text = if (en) "Audio Source" else "音源捕获"
         binding.rbInternalAudio.text = if (en) "System Audio (Single App or Full Screen)" else "系统内录（可选单个应用或整屏）"
         binding.rbMicAudio.text = if (en) "Microphone (Fallback Mode)" else "麦克风收音（防平台禁内录兜底）"
@@ -201,9 +216,7 @@ class MainActivity : AppCompatActivity() {
         binding.rbOnlyChinese.text = if (en) "Translation Only" else "仅显示译文"
         binding.rbBilingual.text = if (en) "Bilingual (Orig + Trans)" else "原文 + 译文双语"
 
-        // 样式与微预览
         binding.tvAppearanceTitle.text = if (en) "Overlay Style (Live Preview)" else "悬浮窗外观（实时预览）"
-        binding.tvPreviewLabel.text = if (en) "LiveSub Preview" else "LiveSub 预览"
         binding.tvPreviewCurr.text = if (en) "Welcome to the live stream, can you hear me?" else "欢迎来到直播间，大家听得清吗？"
         binding.tvFontSizeLabel.text = if (en) "Font Size" else "字幕字号"
         binding.tvOpacityLabel.text = if (en) "Background Opacity" else "背景不透明度"
@@ -212,11 +225,14 @@ class MainActivity : AppCompatActivity() {
         } else {
             "完全开源 · 密钥与双语笔记仅存本地"
         }
-        renderRemoteCards()
 
-        // 引擎页
+        // 引擎页文案
         binding.tvEnginesTitle.text = if (en) "Speech & Translation Engines" else "语音与翻译引擎"
-        binding.tvEnginesSub.text = if (en) "Free offline on-device models, or connect your own cloud API" else "0 元本地离线模型开箱即用，或自由接入云端大模型"
+        binding.tvEnginesSub.text = if (en) {
+            "Offline translation packs are pre-downloaded together with local models"
+        } else {
+            "下载本地模型时将自动预置离线翻译语言包，开播零等待"
+        }
         binding.chipLocalFree.text = ApiProvider.LOCAL_FREE.label(en)
         binding.chipCustom.text = ApiProvider.CUSTOM.label(en)
         binding.chipHybridCustom.text = ApiProvider.CUSTOM.label(en)
@@ -227,7 +243,7 @@ class MainActivity : AppCompatActivity() {
         binding.tilModel.hint = if (en) "Model Name" else "模型名称"
         binding.tilPrompt.hint = if (en) "System Prompt" else "翻译提示词 (System Prompt)"
 
-        // 笔记页
+        // 笔记页文案
         binding.tvNotesTitle.text = if (en) "Bilingual Notes" else "双语历史笔记"
         binding.tvEmptyNotesTitle.text = if (en) "No Stream Notes Yet" else "暂无直播笔记"
         binding.tvEmptyNotesSub.text = if (en) {
@@ -236,20 +252,22 @@ class MainActivity : AppCompatActivity() {
             "开启悬浮翻译后，每一句识别与翻译的双语内容\n都会自动整理成笔记保存在这里"
         }
 
-        // 底部导航文案
+        // 4-Tab 底栏文案
         binding.bottomNav.menu.findItem(R.id.nav_dashboard)?.title = if (en) "Home" else "主页"
         binding.bottomNav.menu.findItem(R.id.nav_models)?.title = if (en) "Engines" else "引擎"
         binding.bottomNav.menu.findItem(R.id.nav_notes)?.title = if (en) "Notes" else "笔记"
+        binding.bottomNav.menu.findItem(R.id.nav_settings)?.title = if (en) "Settings" else "设置"
 
-        // 同步刷新动态区域
         isUpdatingProviderUi = true
         binding.etPrompt.setText(prefs.systemPrompt)
         isUpdatingProviderUi = false
 
         refreshProviderFields(prefs.selectedProvider)
         refreshHybridUi()
-        updateHeroAndButtonStatus()
+        updateMiniPreview()
+        updateOrbAndEngineStatus()
         loadEmbeddedNotes()
+        renderRemoteCards()
     }
 
     private fun showTargetLanguageDialog() {
@@ -262,15 +280,23 @@ class MainActivity : AppCompatActivity() {
             .setSingleChoiceItems(items, currentIdx) { dialog, which ->
                 val chosen = TargetLanguage.entries[which]
                 prefs.targetLanguage = chosen
-                // 同步重置云端默认提示词以匹配新的目标语言
                 prefs.resetPromptToTargetDefault()
                 isUpdatingProviderUi = true
                 binding.etPrompt.setText(prefs.systemPrompt)
                 isUpdatingProviderUi = false
 
                 binding.tvTargetLangValue.text = "${chosen.label(en)} ›"
-                updateHeroAndButtonStatus()
                 dialog.dismiss()
+
+                // 若本地已有下载模型，静默后台预热新目标语种的离线翻译包
+                if (LocalModelCatalog.models.any { localModelManager.isDownloaded(it) }) {
+                    uiScope.launch {
+                        LocalOfflineTranslator.preDownloadPacksForTarget(
+                            targetLangCode = chosen.resolveCode(),
+                            isEnglishUi = en
+                        )
+                    }
+                }
             }
             .setNegativeButton(if (en) "Cancel" else "取消", null)
             .show()
@@ -320,7 +346,8 @@ class MainActivity : AppCompatActivity() {
             binding.etPrompt.setText(prefs.systemPrompt)
         }
         isUpdatingProviderUi = false
-        updateHeroAndButtonStatus()
+        updateOrbAndEngineStatus()
+        updateMiniPreview()
     }
 
     private fun refreshHybridUi() {
@@ -350,6 +377,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateMiniPreview() {
+        val en = prefs.isEnglishUi
         val fontSize = prefs.fontSizeSp
         val opacity = prefs.opacityPercent.coerceIn(20, 90)
         val alpha = (opacity / 100f * 255).toInt()
@@ -357,59 +385,37 @@ class MainActivity : AppCompatActivity() {
         binding.tvPreviewCurr.textSize = fontSize.toFloat()
         binding.tvPreviewPrev.textSize = (fontSize - 3).coerceAtLeast(11).toFloat()
         binding.tvPreviewPrev.visibility = if (prefs.bilingual) View.VISIBLE else View.GONE
+        val suffix = if (en) "Live" else "实时转写"
+        binding.tvPreviewLabel.text = "● ${currentEngineShortTitle()} · $suffix"
     }
 
-    private fun updateHeroAndButtonStatus() {
+    private fun updateOrbAndEngineStatus() {
         val en = prefs.isEnglishUi
         val provider = prefs.selectedProvider
-        val engineTitle = if (provider == ApiProvider.LOCAL_FREE) {
+        val baseTitle = currentEngineShortTitle()
+        val pillText = if (provider == ApiProvider.LOCAL_FREE) {
             val spec = LocalModelCatalog.findById(prefs.selectedLocalModelId)
             val downloaded = localModelManager.isDownloaded(spec)
-            if (prefs.localHybridUseCloudTranslate) {
-                val prefix = if (en) "Local " else "本地 "
-                "$prefix${spec.name} + ${prefs.hybridCloudProvider.label(en)}"
+            if (!downloaded) {
+                if (en) "$baseTitle (Not Installed)" else "$baseTitle（待下载）"
             } else {
-                val suffix = when {
-                    downloaded && en -> " (Ready)"
-                    downloaded -> "（离线就绪）"
-                    en -> " (Download needed)"
-                    else -> "（待下载）"
-                }
-                "${provider.label(en)} · ${spec.name}$suffix"
+                baseTitle
             }
         } else {
-            "${provider.label(en)} · ${prefs.getModel(provider)}"
+            baseTitle
         }
-
-        val audioText = if (prefs.useMic) {
-            if (en) "Microphone" else "麦克风收音"
-        } else {
-            if (en) "System Audio" else "系统内录"
-        }
-        val modeText = if (prefs.bilingual) {
-            if (en) "Bilingual" else "双语模式"
-        } else {
-            if (en) "Translation Only" else "仅译文"
-        }
-        val targetShort = prefs.targetLanguage.resolvePromptLanguageName()
-
-        binding.tvHeroEngine.text = engineTitle
-        binding.tvHeroMeta.text = "$audioText · $modeText · → $targetShort"
+        binding.tvHomeEngine.text = pillText
 
         if (CaptureService.isRunning) {
-            binding.cardHero.setBackgroundResource(R.drawable.bg_hero_card_active)
-            binding.tvHeroStatusBadge.text = if (en) "● Live Running" else "● 实时运行中"
-            binding.tvHeroStatusBadge.setTextColor(Color.parseColor("#10B981"))
-            binding.btnToggleService.text = if (en) "Stop Subtitles" else "停止悬浮翻译"
-            binding.btnToggleService.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#27272A"))
-            binding.btnToggleService.setTextColor(Color.WHITE)
+            binding.orbRingMid.setBackgroundResource(R.drawable.bg_orb_ring_active)
+            binding.tvOrbLabel.text = if (en) "Tap to Stop" else "点击停止"
+            binding.tvOrbSubStatus.text = if (en) "● Listening" else "● 正在聆听"
+            binding.tvOrbSubStatus.setTextColor(Color.parseColor("#10B981"))
         } else {
-            binding.cardHero.setBackgroundResource(R.drawable.bg_hero_card)
-            binding.tvHeroStatusBadge.text = if (en) "● Ready" else "● 已就绪"
-            binding.tvHeroStatusBadge.setTextColor(Color.parseColor("#E4E4E7"))
-            binding.btnToggleService.text = if (en) "Start Floating Subtitles" else "启动悬浮翻译"
-            binding.btnToggleService.backgroundTintList = ColorStateList.valueOf(Color.WHITE)
-            binding.btnToggleService.setTextColor(Color.parseColor("#09090B"))
+            binding.orbRingMid.setBackgroundResource(R.drawable.bg_orb_ring)
+            binding.tvOrbLabel.text = if (en) "Tap to Start" else "点击启动"
+            binding.tvOrbSubStatus.text = if (en) "● Ready" else "● 已就绪"
+            binding.tvOrbSubStatus.setTextColor(Color.parseColor("#A1A1AA"))
         }
     }
 
@@ -448,7 +454,6 @@ class MainActivity : AppCompatActivity() {
         card.tvModelLanguages.text = if (en) spec.languagesEn else spec.languages
         card.tvModelDesc.text = if (en) spec.descriptionEn else spec.description
 
-        // 黑白极简角标：选中黑底白字，未选中浅灰底黑字
         card.tvModelBadge.text = if (en) spec.badgeEn else spec.badge
         val badgeDrawable = GradientDrawable().apply {
             cornerRadius = 8f * resources.displayMetrics.density
@@ -488,7 +493,7 @@ class MainActivity : AppCompatActivity() {
             else -> {
                 card.layoutProgress.visibility = View.GONE
                 card.btnModelAction.isEnabled = true
-                card.btnModelAction.text = if (en) "Download (${spec.sizeLabel})" else "下载模型 (${spec.sizeLabel})"
+                card.btnModelAction.text = if (en) "Download (${spec.sizeLabel})" else "下载模型 + 语言包 (${spec.sizeLabel})"
                 card.btnModelAction.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#09090B"))
                 card.btnModelAction.setTextColor(Color.WHITE)
                 card.btnDeleteModel.visibility = View.GONE
@@ -499,11 +504,12 @@ class MainActivity : AppCompatActivity() {
             if (isDownloaded) {
                 prefs.selectedLocalModelId = spec.id
                 renderLocalModelCards()
-                updateHeroAndButtonStatus()
+                updateOrbAndEngineStatus()
+                updateMiniPreview()
                 val msg = if (en) "Switched to ${spec.name}" else "已切换为 ${spec.name}"
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             } else {
-                startModelDownload(card, spec)
+                startModelAndPackDownload(card, spec)
             }
         }
 
@@ -514,39 +520,64 @@ class MainActivity : AppCompatActivity() {
                 .setPositiveButton(if (en) "Delete" else "删除") { _, _ ->
                     localModelManager.deleteModel(spec)
                     renderLocalModelCards()
-                    updateHeroAndButtonStatus()
+                    updateOrbAndEngineStatus()
                 }
                 .setNegativeButton(if (en) "Cancel" else "取消", null)
                 .show()
         }
     }
 
-    private fun startModelDownload(card: ItemLocalModelCardBinding, spec: LocalModelSpec) {
+    /**
+     * 两阶段一体化下载：[1/2] 端侧语音识别模型 -> [2/2] 离线翻译语言包（避免进直播间才加载）
+     */
+    private fun startModelAndPackDownload(card: ItemLocalModelCardBinding, spec: LocalModelSpec) {
         if (downloadingModels.contains(spec.id)) return
         val en = prefs.isEnglishUi
         downloadingModels.add(spec.id)
         card.layoutProgress.visibility = View.VISIBLE
         card.progressDownload.progress = 0
-        card.tvProgressStatus.text = if (en) "Connecting..." else "正在连接镜像源..."
+        card.tvProgressStatus.text = if (en) "[1/2] Connecting..." else "[1/2] 正在连接高速镜像..."
         card.btnModelAction.isEnabled = false
         card.btnModelAction.text = if (en) "Downloading..." else "下载中..."
 
         uiScope.launch {
             val result = localModelManager.downloadModel(spec) { percent, statusText ->
+                val scaledPct = (percent * 0.88f).toInt().coerceIn(0, 88)
                 runOnUiThread {
-                    card.progressDownload.progress = percent
-                    card.tvProgressStatus.text = statusText
+                    card.progressDownload.progress = scaledPct
+                    card.tvProgressStatus.text = "[1/2] $statusText"
                 }
             }
-            downloadingModels.remove(spec.id)
-            result.onSuccess {
+            if (result.isSuccess) {
+                runOnUiThread {
+                    card.progressDownload.progress = 92
+                    card.tvProgressStatus.text = if (en) {
+                        "[2/2] Pre-loading offline translation pack..."
+                    } else {
+                        "[2/2] 正在预置离线翻译语言包 (~30MB)..."
+                    }
+                }
+                LocalOfflineTranslator.preDownloadPacksForTarget(
+                    targetLangCode = prefs.targetLanguage.resolveCode(),
+                    isEnglishUi = en
+                ) { status ->
+                    runOnUiThread { card.tvProgressStatus.text = "[2/2] $status" }
+                }
+                downloadingModels.remove(spec.id)
                 prefs.selectedLocalModelId = spec.id
-                val msg = if (en) "${spec.name} ready!" else "${spec.name} 下载完成并已启用！"
+                val msg = if (en) {
+                    "${spec.name} & translation pack ready!"
+                } else {
+                    "${spec.name} 与离线翻译包已全部就绪！"
+                }
                 Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                 renderLocalModelCards()
-                updateHeroAndButtonStatus()
-            }.onFailure { err ->
-                Toast.makeText(this@MainActivity, "Download failed: ${err.message}", Toast.LENGTH_LONG).show()
+                updateOrbAndEngineStatus()
+                updateMiniPreview()
+            } else {
+                downloadingModels.remove(spec.id)
+                val err = result.exceptionOrNull()
+                Toast.makeText(this@MainActivity, "Download failed: ${err?.message}", Toast.LENGTH_LONG).show()
                 renderLocalModelCards()
             }
         }
@@ -556,18 +587,17 @@ class MainActivity : AppCompatActivity() {
         binding.tabDashboard.visibility = if (tabId == R.id.nav_dashboard) View.VISIBLE else View.GONE
         binding.tabModels.visibility = if (tabId == R.id.nav_models) View.VISIBLE else View.GONE
         binding.tabNotes.visibility = if (tabId == R.id.nav_notes) View.VISIBLE else View.GONE
+        binding.tabSettings.visibility = if (tabId == R.id.nav_settings) View.VISIBLE else View.GONE
 
-        if (tabId == R.id.nav_dashboard) {
-            updateHeroAndButtonStatus()
-        } else if (tabId == R.id.nav_notes) {
-            loadEmbeddedNotes()
-        } else if (tabId == R.id.nav_models) {
-            refreshHybridUi()
+        when (tabId) {
+            R.id.nav_dashboard -> updateOrbAndEngineStatus()
+            R.id.nav_notes -> loadEmbeddedNotes()
+            R.id.nav_models -> refreshHybridUi()
+            R.id.nav_settings -> updateMiniPreview()
         }
     }
 
     private fun bindEvents() {
-        // 中英双语一键切换（同时在未手动自定义时同步切换默认目标语言与提示词）
         binding.btnToggleLang.setOnClickListener {
             val nextLang = if (prefs.isEnglishUi) "zh" else "en"
             prefs.appLanguage = nextLang
@@ -583,7 +613,6 @@ class MainActivity : AppCompatActivity() {
             applyLanguage()
         }
 
-        // 选择全球目标翻译语言
         binding.rowTargetLanguage.setOnClickListener {
             showTargetLanguageDialog()
         }
@@ -593,7 +622,7 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        binding.btnQuickSwitchEngine.setOnClickListener {
+        binding.pillCurrentEngine.setOnClickListener {
             binding.bottomNav.selectedItemId = R.id.nav_models
         }
 
@@ -617,7 +646,8 @@ class MainActivity : AppCompatActivity() {
         binding.switchHybridCloud.setOnCheckedChangeListener { _, isChecked ->
             prefs.localHybridUseCloudTranslate = isChecked
             refreshHybridUi()
-            updateHeroAndButtonStatus()
+            updateOrbAndEngineStatus()
+            updateMiniPreview()
         }
 
         binding.chipGroupHybridProvider.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -632,7 +662,8 @@ class MainActivity : AppCompatActivity() {
             }
             prefs.hybridCloudProvider = chosen
             refreshHybridUi()
-            updateHeroAndButtonStatus()
+            updateOrbAndEngineStatus()
+            updateMiniPreview()
         }
 
         binding.etApiKey.doAfterTextChanged {
@@ -648,6 +679,8 @@ class MainActivity : AppCompatActivity() {
         binding.etModel.doAfterTextChanged {
             if (!isUpdatingProviderUi && prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
                 prefs.model = it?.toString() ?: ""
+                updateOrbAndEngineStatus()
+                updateMiniPreview()
             }
         }
         binding.etPrompt.doAfterTextChanged {
@@ -658,13 +691,11 @@ class MainActivity : AppCompatActivity() {
 
         binding.rgAudioSource.setOnCheckedChangeListener { _, checkedId ->
             prefs.useMic = (checkedId == R.id.rbMicAudio)
-            updateHeroAndButtonStatus()
         }
 
         binding.rgSubtitleMode.setOnCheckedChangeListener { _, checkedId ->
             prefs.bilingual = (checkedId == R.id.rbBilingual)
             updateMiniPreview()
-            updateHeroAndButtonStatus()
         }
 
         binding.sliderFontSize.addOnChangeListener { _, value, _ ->
@@ -681,7 +712,8 @@ class MainActivity : AppCompatActivity() {
             updateMiniPreview()
         }
 
-        binding.btnToggleService.setOnClickListener {
+        // 主页核心大圆钮点击
+        binding.btnOrbToggle.setOnClickListener {
             if (CaptureService.isRunning) {
                 stopCaptureService()
             } else {
@@ -698,61 +730,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkRemoteConfigAndUpdates() {
-        uiScope.launch {
-            val config = remoteConfigManager.fetchConfig() ?: return@launch
-            cachedRemoteConfig = config
-            renderRemoteCards()
-        }
-    }
-
-    private fun renderRemoteCards() {
-        val config = cachedRemoteConfig ?: return
+    private fun showFirstTimeEngineDialog() {
         val en = prefs.isEnglishUi
-
-        // 1. 新版本自动检测提示横幅
-        if (config.latestVersionCode > RemoteConfigManager.CURRENT_VERSION_CODE) {
-            binding.cardUpdateBanner.visibility = View.VISIBLE
-            binding.tvUpdateTitle.text = if (en) {
-                "New Version v${config.latestVersionName} Available"
-            } else {
-                "发现新版本 v${config.latestVersionName}"
+        AlertDialog.Builder(this)
+            .setTitle(if (en) "Welcome to LiveSub" else "欢迎使用 LiveSub")
+            .setMessage(
+                if (en) {
+                    "No model configured yet. Would you like to download a 100% free offline model (includes offline translation pack), or configure your own cloud API key?"
+                } else {
+                    "当前尚未安装模型。推荐一键下载 0 元本地离线模型（自动配齐离线翻译语言包，开播即刻出字），或配置您自己的云端 API Key。"
+                }
+            )
+            .setPositiveButton(if (en) "Free Local Model ›" else "去下载免费本地模型 ›") { _, _ ->
+                prefs.selectedProvider = ApiProvider.LOCAL_FREE
+                selectProviderChip(ApiProvider.LOCAL_FREE)
+                refreshProviderFields(ApiProvider.LOCAL_FREE)
+                binding.bottomNav.selectedItemId = R.id.nav_models
             }
-            val note = if (en) config.updateNoteEn.ifBlank { config.updateNoteZh } else config.updateNoteZh
-            binding.tvUpdateNote.text = note
-            binding.tvUpdateNote.visibility = if (note.isBlank()) View.GONE else View.VISIBLE
-            binding.tvUpdateAction.text = if (en) "Update ›" else "更新 ›"
-            binding.cardUpdateBanner.setOnClickListener {
-                openExternalUrl(config.updateUrl)
+            .setNegativeButton(if (en) "Cloud API Key" else "配置云端 API Key") { _, _ ->
+                if (prefs.selectedProvider == ApiProvider.LOCAL_FREE) {
+                    prefs.selectedProvider = ApiProvider.DEEPSEEK
+                    selectProviderChip(ApiProvider.DEEPSEEK)
+                    refreshProviderFields(ApiProvider.DEEPSEEK)
+                }
+                binding.bottomNav.selectedItemId = R.id.nav_models
             }
-        } else {
-            binding.cardUpdateBanner.visibility = View.GONE
-        }
-
-        // 2. 云控原生推荐位卡片（默认 enabled=false 完全隐藏）
-        val sp = config.sponsor
-        val spTitle = if (en) sp.titleEn.ifBlank { sp.titleZh } else sp.titleZh
-        val spSub = if (en) sp.subtitleEn.ifBlank { sp.subtitleZh } else sp.subtitleZh
-        if (sp.enabled && spTitle.isNotBlank() && sp.url.isNotBlank()) {
-            binding.cardRemoteSponsor.visibility = View.VISIBLE
-            binding.tvSponsorBadge.text = if (en) sp.badgeEn else sp.badgeZh
-            binding.tvSponsorTitle.text = spTitle
-            binding.tvSponsorSub.text = spSub
-            binding.tvSponsorSub.visibility = if (spSub.isBlank()) View.GONE else View.VISIBLE
-            binding.cardRemoteSponsor.setOnClickListener {
-                openExternalUrl(sp.url)
-            }
-        } else {
-            binding.cardRemoteSponsor.visibility = View.GONE
-        }
-    }
-
-    private fun openExternalUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: Exception) {
-            Toast.makeText(this, url, Toast.LENGTH_SHORT).show()
-        }
+            .show()
     }
 
     private fun startWorkflow() {
@@ -761,12 +764,7 @@ class MainActivity : AppCompatActivity() {
         if (provider == ApiProvider.LOCAL_FREE) {
             val selectedModel = LocalModelCatalog.findById(prefs.selectedLocalModelId)
             if (!localModelManager.isDownloaded(selectedModel)) {
-                Toast.makeText(
-                    this,
-                    if (en) "Please download a local model in the Engines tab first" else "请先在「引擎」页下载一个本地语音模型",
-                    Toast.LENGTH_LONG
-                ).show()
-                binding.bottomNav.selectedItemId = R.id.nav_models
+                showFirstTimeEngineDialog()
                 return
             }
             if (prefs.localHybridUseCloudTranslate && AiTranslationClient.fromHybridSelection(prefs) == null) {
@@ -781,12 +779,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             if (prefs.apiKey.isBlank()) {
-                Toast.makeText(
-                    this,
-                    if (en) "Please enter ${provider.label(true)} API Key in Engines tab" else "请先在「引擎」页填写 ${provider.label(false)} API Key",
-                    Toast.LENGTH_SHORT
-                ).show()
-                binding.bottomNav.selectedItemId = R.id.nav_models
+                showFirstTimeEngineDialog()
                 return
             }
 
@@ -843,12 +836,6 @@ class MainActivity : AppCompatActivity() {
         if (prefs.useMic) {
             startCaptureService(0, null)
         } else {
-            val en = prefs.isEnglishUi
-            Toast.makeText(
-                this,
-                if (en) "Tip: Choose Entire Screen or target app in the dialog" else "提示：请在弹窗中选择【整个屏幕】或目标直播应用",
-                Toast.LENGTH_LONG
-            ).show()
             val mediaProjectionManager =
                 getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projectionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
@@ -864,7 +851,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         ContextCompat.startForegroundService(this, serviceIntent)
-        binding.root.postDelayed({ updateHeroAndButtonStatus() }, 300)
+        binding.root.postDelayed({ updateOrbAndEngineStatus() }, 300)
     }
 
     private fun stopCaptureService() {
@@ -872,7 +859,105 @@ class MainActivity : AppCompatActivity() {
             action = CaptureService.ACTION_STOP
         }
         startService(serviceIntent)
-        binding.root.postDelayed({ updateHeroAndButtonStatus() }, 300)
+        binding.root.postDelayed({ updateOrbAndEngineStatus() }, 300)
+    }
+
+    private fun checkRemoteConfigAndUpdates() {
+        uiScope.launch {
+            val config = remoteConfigManager.fetchConfig() ?: return@launch
+            cachedRemoteConfig = config
+            renderRemoteCards()
+        }
+    }
+
+    private fun renderRemoteCards() {
+        val config = cachedRemoteConfig ?: return
+        val en = prefs.isEnglishUi
+
+        // 1. 新版本更新提示横幅（若配置了 apk_url 则在应用内直接下载并调起覆盖安装！）
+        if (config.latestVersionCode > RemoteConfigManager.CURRENT_VERSION_CODE) {
+            binding.cardUpdateBanner.visibility = View.VISIBLE
+            binding.tvUpdateTitle.text = if (en) {
+                "New Version v${config.latestVersionName} Available"
+            } else {
+                "发现新版本 v${config.latestVersionName}"
+            }
+            val note = if (en) config.updateNoteEn.ifBlank { config.updateNoteZh } else config.updateNoteZh
+            binding.tvUpdateNote.text = note
+            binding.tvUpdateNote.visibility = if (note.isBlank()) View.GONE else View.VISIBLE
+            if (!isDownloadingApkUpdate) {
+                binding.tvUpdateAction.text = if (en) "Update ›" else "立即更新 ›"
+            }
+            binding.cardUpdateBanner.setOnClickListener {
+                handleUpdateBannerClick(config)
+            }
+        } else {
+            binding.cardUpdateBanner.visibility = View.GONE
+        }
+
+        // 2. 设置页预留云控原生推荐位卡片
+        val sp = config.sponsor
+        val spTitle = if (en) sp.titleEn.ifBlank { sp.titleZh } else sp.titleZh
+        val spSub = if (en) sp.subtitleEn.ifBlank { sp.subtitleZh } else sp.subtitleZh
+        if (sp.enabled && spTitle.isNotBlank() && sp.url.isNotBlank()) {
+            binding.cardRemoteSponsor.visibility = View.VISIBLE
+            binding.tvSponsorBadge.text = if (en) sp.badgeEn else sp.badgeZh
+            binding.tvSponsorTitle.text = spTitle
+            binding.tvSponsorSub.text = spSub
+            binding.tvSponsorSub.visibility = if (spSub.isBlank()) View.GONE else View.VISIBLE
+            binding.cardRemoteSponsor.setOnClickListener {
+                openExternalUrl(sp.url)
+            }
+        } else {
+            binding.cardRemoteSponsor.visibility = View.GONE
+        }
+    }
+
+    private fun handleUpdateBannerClick(config: RemoteAppConfig) {
+        if (isDownloadingApkUpdate) return
+        val en = prefs.isEnglishUi
+
+        // 若未填直链 APK 地址，兜底打开网页
+        if (config.apkUrl.isBlank()) {
+            openExternalUrl(config.updateUrl)
+            return
+        }
+
+        isDownloadingApkUpdate = true
+        binding.progressUpdateDownload.visibility = View.VISIBLE
+        binding.progressUpdateDownload.progress = 0
+        binding.tvUpdateAction.text = "0%"
+
+        uiScope.launch {
+            val res = remoteConfigManager.downloadUpdateApk(config.apkUrl) { pct ->
+                runOnUiThread {
+                    binding.progressUpdateDownload.progress = pct
+                    binding.tvUpdateAction.text = "$pct%"
+                }
+            }
+            isDownloadingApkUpdate = false
+            res.onSuccess { apkFile ->
+                binding.tvUpdateAction.text = if (en) "Install" else "安装"
+                try {
+                    remoteConfigManager.installApk(apkFile)
+                } catch (e: Exception) {
+                    openExternalUrl(config.updateUrl)
+                }
+            }.onFailure {
+                binding.progressUpdateDownload.visibility = View.GONE
+                binding.tvUpdateAction.text = if (en) "Update ›" else "立即更新 ›"
+                // 下载异常时自动回退打开更新页
+                openExternalUrl(config.updateUrl)
+            }
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, url, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private class EmbeddedSessionAdapter(

@@ -22,6 +22,53 @@ class LocalOfflineTranslator {
 
     companion object {
         private const val TAG = "LocalOfflineTranslator"
+
+        /**
+         * 在下载本地语音模型或切换目标语言时，提前预下载常用离线翻译语言包（避免进直播间才加载）
+         */
+        suspend fun preDownloadPacksForTarget(
+            targetLangCode: String,
+            isEnglishUi: Boolean = false,
+            onStatus: ((String) -> Unit)? = null
+        ) {
+            val targetMlKit = TranslateLanguage.fromLanguageTag(targetLangCode)
+                ?: TranslateLanguage.ENGLISH
+
+            // 预置最常见的源语言（英语 + 若目标不是中文则加中文）到目标语言的离线翻译包
+            val commonSources = listOf(
+                TranslateLanguage.ENGLISH,
+                TranslateLanguage.CHINESE
+            ).distinct().filter { it != targetMlKit }
+
+            val conditions = DownloadConditions.Builder().build()
+            for (src in commonSources) {
+                val options = TranslatorOptions.Builder()
+                    .setSourceLanguage(src)
+                    .setTargetLanguage(targetMlKit)
+                    .build()
+                val client = Translation.getClient(options)
+                try {
+                    onStatus?.invoke(
+                        if (isEnglishUi) "Pre-loading offline translation ($src→$targetMlKit)..."
+                        else "正在预置离线翻译语言包 ($src→$targetMlKit)..."
+                    )
+                    withTimeout(25000L) {
+                        suspendCancellableCoroutine { cont ->
+                            client.downloadModelIfNeeded(conditions)
+                                .addOnSuccessListener { if (cont.isActive) cont.resume(Unit) }
+                                .addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "预下载离线翻译包 ($src->$targetMlKit) 跳过: ${e.message}")
+                } finally {
+                    try {
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
     }
 
     private val languageIdentifier = LanguageIdentification.getClient()

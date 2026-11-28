@@ -51,6 +51,8 @@ class FloatingOverlayManager(
     private var isAttached = false
     private var isPaused = false
     private var currentFontSizeSp = 16
+    private var engineLabel = "LiveSub"
+    private var isEnglishUi = false
 
     private val subtitleViews = mutableListOf<TextView>()
 
@@ -63,9 +65,16 @@ class FloatingOverlayManager(
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    fun show(fontSizeSp: Int, opacityPercent: Int) {
+    fun show(
+        fontSizeSp: Int,
+        opacityPercent: Int,
+        engineDisplayName: String = "LiveSub",
+        englishUi: Boolean = false
+    ) {
         if (isAttached) return
         currentFontSizeSp = fontSizeSp
+        engineLabel = engineDisplayName
+        isEnglishUi = englishUi
 
         try {
             val themedContext = ContextThemeWrapper(context, R.style.Theme_LiveSub)
@@ -98,6 +107,10 @@ class FloatingOverlayManager(
             layoutParams = params
 
             applyStyles(fontSizeSp, opacityPercent)
+            binding?.tvStatus?.text = liveHeaderText()
+            if (isEnglishUi) {
+                binding?.tvPlaceholder?.text = "Listening for live speech..."
+            }
 
             // 1. 顶部栏 & 底部留白区：拖动移动浮窗位置
             val dragListener = createDragTouchListener(view, params)
@@ -229,15 +242,23 @@ class FloatingOverlayManager(
         }
     }
 
+    private fun liveHeaderText(): String {
+        return if (isEnglishUi) "● $engineLabel · Live" else "● $engineLabel · 实时转写"
+    }
+
+    private fun pausedHeaderText(): String {
+        return if (isEnglishUi) "⏸ $engineLabel · Paused" else "⏸ $engineLabel · 已暂停"
+    }
+
     private fun updatePauseUi() {
         val b = binding ?: return
         mainHandler.post {
             if (isPaused) {
                 b.btnPauseResume.setImageResource(R.drawable.ic_play)
-                b.tvStatus.text = "LiveSub 已暂停"
+                b.tvStatus.text = pausedHeaderText()
             } else {
                 b.btnPauseResume.setImageResource(R.drawable.ic_pause)
-                b.tvStatus.text = "LiveSub 实时转写中"
+                b.tvStatus.text = liveHeaderText()
             }
         }
     }
@@ -261,7 +282,7 @@ class FloatingOverlayManager(
         mainHandler.post {
             b.tvErrorIndicator.visibility = View.GONE
             if (!isPaused) {
-                b.tvStatus.text = "LiveSub 实时转写中"
+                b.tvStatus.text = liveHeaderText()
             }
 
             // 移除占位提示
@@ -323,7 +344,7 @@ class FloatingOverlayManager(
         val b = binding ?: return
         mainHandler.post {
             if (!isPaused) {
-                b.tvStatus.text = statusText
+                b.tvStatus.text = "● $engineLabel · $statusText"
             }
         }
     }
@@ -333,7 +354,7 @@ class FloatingOverlayManager(
         mainHandler.post {
             b.tvErrorIndicator.text = errorMessage
             b.tvErrorIndicator.visibility = View.VISIBLE
-            b.tvStatus.text = "LiveSub [异常]"
+            b.tvStatus.text = if (isEnglishUi) "⚠ $engineLabel · Error" else "⚠ $engineLabel · 异常"
         }
     }
 

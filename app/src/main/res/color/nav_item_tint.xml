@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 选中与未选中均保持纯正曜石黑，通过线条/实心切换表现状态 -->
+    <item android:color="#FF09090B" android:state_checked="true" />
+    <item android:color="#FF09090B" />
+</selector>

@@ -154,24 +154,26 @@ class CaptureService : Service() {
             }
         }
 
-        // 创建本次双语历史笔记会话
-        val sessionLabel = if (isLocalMode) {
+        val en = prefs.isEnglishUi
+        val engineHeaderName = if (isLocalMode) {
             val modelName = LocalModelCatalog.findById(prefs.selectedLocalModelId).name
             if (prefs.localHybridUseCloudTranslate) {
-                "本地 $modelName + ${prefs.hybridCloudProvider.shortName}"
+                "$modelName + ${prefs.hybridCloudProvider.label(en)}"
             } else {
-                "本地离线 ($modelName)"
+                modelName
             }
         } else {
-            prefs.selectedProvider.shortName
+            "${prefs.selectedProvider.label(en)} (${prefs.getModel(prefs.selectedProvider)})"
         }
+
+        // 创建本次双语历史笔记会话
         try {
-            currentSessionId = historyDb?.createSession(sessionLabel) ?: -1L
+            currentSessionId = historyDb?.createSession(engineHeaderName) ?: -1L
         } catch (e: Exception) {
             Log.e(TAG, "创建历史会话失败: ${e.message}", e)
         }
 
-        // 初始化升级版悬浮窗
+        // 初始化升级版悬浮窗（顶栏直接展示当前模型名称，中英自适应）
         try {
             overlayManager = FloatingOverlayManager(
                 context = this,
@@ -180,7 +182,12 @@ class CaptureService : Service() {
                     audioChunker?.isPaused = paused
                 }
             )
-            overlayManager?.show(prefs.fontSizeSp, prefs.opacityPercent)
+            overlayManager?.show(
+                fontSizeSp = prefs.fontSizeSp,
+                opacityPercent = prefs.opacityPercent,
+                engineDisplayName = engineHeaderName,
+                englishUi = en
+            )
         } catch (e: Exception) {
             Log.e(TAG, "初始化悬浮窗异常: ${e.message}", e)
         }
@@ -219,20 +226,21 @@ class CaptureService : Service() {
         val overlay = overlayManager ?: return
 
         pipelineJob = serviceScope.launch(Dispatchers.IO) {
+            val en = PreferencesHelper(this@CaptureService).isEnglishUi
             if (isLocalMode) {
-                overlay.updateStatus("正在加载本地模型...")
+                overlay.updateStatus(if (en) "Loading model..." else "加载模型中...")
                 val initRes = localRecognizer?.init()
                 if (initRes != null && initRes.isFailure) {
-                    overlay.showError("本地模型加载失败: ${initRes.exceptionOrNull()?.message}")
+                    overlay.showError("Model error: ${initRes.exceptionOrNull()?.message}")
                     return@launch
                 }
-                overlay.updateStatus("本地模型就绪，聆听中...")
+                overlay.updateStatus(if (en) "Live" else "聆听中")
             }
 
             for (wavBytes in chunker.chunkChannel) {
                 if (chunker.isPaused) continue
 
-                overlay.updateStatus(if (isLocalMode) "本地识别中..." else "云端识别翻译中...")
+                overlay.updateStatus(if (en) "Recognizing..." else "识别中...")
                 val result: Result<SubtitleResult?> = try {
                     if (isLocalMode) {
                         processLocally(wavBytes, overlay)

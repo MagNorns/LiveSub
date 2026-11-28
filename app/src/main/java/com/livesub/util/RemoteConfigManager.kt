@@ -1,8 +1,10 @@
 package com.livesub.util
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.util.Log
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,6 +12,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -30,6 +34,7 @@ data class SponsorConfig(
 data class RemoteAppConfig(
     val latestVersionCode: Int,
     val latestVersionName: String,
+    val apkUrl: String,
     val updateUrl: String,
     val updateNoteZh: String,
     val updateNoteEn: String,
@@ -39,15 +44,14 @@ data class RemoteAppConfig(
 )
 
 /**
- * 零服务器远程配置、自动更新检测、原生推荐位与匿名日活统计管理器
- * 多源容灾拉取（jsDelivr 全球/国内 CDN + GitHub Raw），确保国内外均秒级可达
+ * 零服务器远程配置、应用内直装更新（In-App APK Download & Install）、原生推荐位与匿名日活管理器
  */
 class RemoteConfigManager(private val context: Context) {
 
     companion object {
         private const val TAG = "RemoteConfigManager"
-        const val CURRENT_VERSION_CODE = 4
-        const val CURRENT_VERSION_NAME = "4.0.0"
+        const val CURRENT_VERSION_CODE = 5
+        const val CURRENT_VERSION_NAME = "5.0.0"
 
         private val CONFIG_URLS = listOf(
             "https://cdn.jsdelivr.net/gh/MagNorns/LiveSub@main/remote_config.json",
@@ -61,12 +65,14 @@ class RemoteConfigManager(private val context: Context) {
     private val metaPrefs = context.applicationContext.getSharedPreferences(PREF_REMOTE, Context.MODE_PRIVATE)
 
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 
     suspend fun fetchConfig(): RemoteAppConfig? = withContext(Dispatchers.IO) {
-        val ts = System.currentTimeMillis() / (1000 * 60 * 10) // 10 分钟粒度缓存穿透参数
+        val ts = System.currentTimeMillis() / (1000 * 60 * 10)
         for (baseUrl in CONFIG_URLS) {
             try {
                 val req = Request.Builder()
@@ -77,7 +83,6 @@ class RemoteConfigManager(private val context: Context) {
                     if (!resp.isSuccessful) return@use
                     val body = resp.body?.string() ?: return@use
                     val parsed = parseConfig(JSONObject(body))
-                    // 若远端开启了匿名统计，每日最多发送 1 次极简匿名心跳
                     if (parsed.telemetryEnabled && parsed.telemetryEndpoint.startsWith("http")) {
                         sendDailyAnonymousPingIfNeeded(parsed.telemetryEndpoint)
                     }
@@ -88,6 +93,76 @@ class RemoteConfigManager(private val context: Context) {
             }
         }
         null
+    }
+
+    /**
+     * 应用内直接下载新版 APK 并返回本地文件，无需跳出浏览器
+     */
+    suspend fun downloadUpdateApk(
+        apkUrl: String,
+        onProgress: (Int) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        try {
+            val dir = File(context.cacheDir, "updates").apply {
+                if (!exists()) mkdirs()
+            }
+            val destFile = File(dir, "LiveSub-update.apk")
+            val tmpFile = File(dir, "LiveSub-update.apk.tmp")
+
+            val req = Request.Builder()
+                .url(apkUrl)
+                .header("User-Agent", "LiveSub/$CURRENT_VERSION_NAME")
+                .build()
+
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(IOException("HTTP ${resp.code}"))
+                }
+                val body = resp.body ?: return@withContext Result.failure(IOException("Empty body"))
+                val total = body.contentLength()
+                body.byteStream().use { input ->
+                    tmpFile.outputStream().use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        var read: Int
+                        var sum = 0L
+                        var lastNotify = 0L
+                        while (input.read(buf).also { read = it } != -1) {
+                            output.write(buf, 0, read)
+                            sum += read
+                            val now = System.currentTimeMillis()
+                            if (total > 0 && now - lastNotify >= 120L) {
+                                lastNotify = now
+                                onProgress(((sum * 100) / total).toInt().coerceIn(0, 100))
+                            }
+                        }
+                    }
+                }
+            }
+            if (destFile.exists()) destFile.delete()
+            tmpFile.renameTo(destFile)
+            onProgress(100)
+            Result.success(destFile)
+        } catch (e: Exception) {
+            Log.e(TAG, "下载更新 APK 失败: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 调起 Android 原生安装器无缝覆盖安装（保留全部数据）
+     */
+    fun installApk(apkFile: File) {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 
     private fun parseConfig(json: JSONObject): RemoteAppConfig {
@@ -106,6 +181,7 @@ class RemoteConfigManager(private val context: Context) {
         return RemoteAppConfig(
             latestVersionCode = json.optInt("latest_version_code", CURRENT_VERSION_CODE),
             latestVersionName = json.optString("latest_version_name", CURRENT_VERSION_NAME),
+            apkUrl = json.optString("apk_url", "").trim(),
             updateUrl = json.optString("update_url", "https://github.com/MagNorns/LiveSub/releases"),
             updateNoteZh = json.optString("update_note_zh", ""),
             updateNoteEn = json.optString("update_note_en", ""),
@@ -115,9 +191,6 @@ class RemoteConfigManager(private val context: Context) {
         )
     }
 
-    /**
-     * 隐私安全的每日匿名活跃统计（仅上报随机匿名 UUID、App 版本、系统语种与所选引擎类型，绝不含任何敏感信息）
-     */
     private fun sendDailyAnonymousPingIfNeeded(endpoint: String) {
         try {
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
