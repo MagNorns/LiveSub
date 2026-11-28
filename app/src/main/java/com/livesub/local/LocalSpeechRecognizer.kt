@@ -100,7 +100,9 @@ class LocalSpeechRecognizer(
             try {
                 stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
                 engine.decode(stream)
-                val text = engine.getResult(stream).text.trim()
+                val text = engine.getResult(stream).text
+                    .replace(Regex("<\\|[^|]+\\|>"), "")
+                    .trim()
                 Result.success(text)
             } finally {
                 stream.release()

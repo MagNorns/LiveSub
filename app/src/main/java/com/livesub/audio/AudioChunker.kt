@@ -131,6 +131,7 @@ class AudioChunker(
         val record = audioRecord ?: return
         val readBuffer = ByteArray(FRAME_BYTES)
         val chunkStream = ByteArrayOutputStream()
+        val preRollFrames = ArrayDeque<ByteArray>(3)
 
         var hasVoiceInCurrentChunk = false
         var currentChunkDurationMs = 0L
@@ -152,8 +153,9 @@ class AudioChunker(
 
             // 若用户点击了暂停按钮，持续消耗底层音频缓冲但不累计切片、不发 API 请求
             if (isPaused) {
-                if (currentChunkDurationMs > 0L) {
+                if (currentChunkDurationMs > 0L || preRollFrames.isNotEmpty()) {
                     chunkStream.reset()
+                    preRollFrames.clear()
                     hasVoiceInCurrentChunk = false
                     currentChunkDurationMs = 0L
                     consecutiveSilenceMs = 0L
@@ -165,11 +167,29 @@ class AudioChunker(
             val rms = calculateRms(readBuffer, bytesRead)
             val isVoice = rms >= VOICE_RMS_THRESHOLD
 
+            if (!hasVoiceInCurrentChunk) {
+                if (!isVoice) {
+                    // 尚未开口时仅保留最近 200ms (2 帧) 预卷缓冲，避免静音耗尽 5s 时长导致刚开口就被截断
+                    if (preRollFrames.size >= 2) {
+                        preRollFrames.removeFirst()
+                    }
+                    preRollFrames.addLast(readBuffer.copyOf(bytesRead))
+                    continue
+                } else {
+                    while (preRollFrames.isNotEmpty()) {
+                        val frame = preRollFrames.removeFirst()
+                        chunkStream.write(frame)
+                        currentChunkDurationMs += FRAME_MS
+                    }
+                    hasVoiceInCurrentChunk = true
+                    consecutiveSilenceMs = 0L
+                }
+            }
+
             chunkStream.write(readBuffer, 0, bytesRead)
             currentChunkDurationMs += FRAME_MS
 
             if (isVoice) {
-                hasVoiceInCurrentChunk = true
                 consecutiveSilenceMs = 0L
             } else {
                 consecutiveSilenceMs += FRAME_MS
@@ -195,6 +215,7 @@ class AudioChunker(
                 }
                 // 重置断句状态
                 chunkStream.reset()
+                preRollFrames.clear()
                 hasVoiceInCurrentChunk = false
                 currentChunkDurationMs = 0L
                 consecutiveSilenceMs = 0L
