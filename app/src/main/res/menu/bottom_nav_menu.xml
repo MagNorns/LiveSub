@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_dashboard"
+        android:icon="@drawable/ic_nav_dashboard"
+        android:title="主页" />
+    <item
+        android:id="@+id/nav_models"
+        android:icon="@drawable/ic_nav_models"
+        android:title="引擎" />
+    <item
+        android:id="@+id/nav_notes"
+        android:icon="@drawable/ic_nav_notes"
+        android:title="笔记" />
+</menu>

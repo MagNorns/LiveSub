@@ -155,9 +155,13 @@ class CaptureService : Service() {
         // 创建本次双语历史笔记会话
         val sessionLabel = if (isLocalMode) {
             val modelName = LocalModelCatalog.findById(prefs.selectedLocalModelId).name
-            if (prefs.localHybridUseCloudTranslate) "本地 $modelName + 云端润色" else "本地离线 ($modelName)"
+            if (prefs.localHybridUseCloudTranslate) {
+                "本地 $modelName + ${prefs.hybridCloudProvider.shortName}"
+            } else {
+                "本地离线 ($modelName)"
+            }
         } else {
-            prefs.selectedProvider.displayName
+            prefs.selectedProvider.shortName
         }
         try {
             currentSessionId = historyDb?.createSession(sessionLabel) ?: -1L
@@ -185,7 +189,7 @@ class CaptureService : Service() {
             localRecognizer = LocalSpeechRecognizer(this, spec)
             localTranslator = LocalOfflineTranslator()
             if (prefs.localHybridUseCloudTranslate) {
-                hybridCloudClient = AiTranslationClient.fromAnyConfiguredCloud(prefs)
+                hybridCloudClient = AiTranslationClient.fromHybridSelection(prefs)
             }
         } else {
             aiClient = AiTranslationClient.fromPreferences(prefs)

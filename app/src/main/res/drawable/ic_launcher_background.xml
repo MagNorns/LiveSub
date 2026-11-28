@@ -1,10 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 深邃靛蓝到极光蓝对角渐变背景 -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="108"
+                android:endY="108"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#1E1B4B" android:offset="0.0" />
+                <item android:color="#2563EB" android:offset="0.62" />
+                <item android:color="#06B6D4" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 微妙的高光装饰圆弧 -->
     <path
-        android:fillColor="#1976D2"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M86,-12 C110,8 118,40 106,66 C94,92 64,102 38,94 C64,84 82,58 84,28 C85,12 86,-12 86,-12 Z" />
 </vector>

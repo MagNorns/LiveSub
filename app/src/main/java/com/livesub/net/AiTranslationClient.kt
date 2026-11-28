@@ -76,20 +76,15 @@ class AiTranslationClient(
         }
 
         /**
-         * 混合省钱模式专用：从已填写 API Key 的云端厂商中自动挑选一个用于纯文本翻译
+         * 混合省钱模式专用：严格使用用户在混合开关下明确选中的云端厂商
          */
-        fun fromAnyConfiguredCloud(prefs: PreferencesHelper): AiTranslationClient? {
-            val candidates = listOf(
-                ApiProvider.DEEPSEEK,
-                ApiProvider.OPENAI,
-                ApiProvider.GEMINI,
-                ApiProvider.CLAUDE,
-                ApiProvider.CUSTOM
-            )
-            val chosen = candidates.firstOrNull { prefs.getApiKey(it).isNotBlank() } ?: return null
+        fun fromHybridSelection(prefs: PreferencesHelper): AiTranslationClient? {
+            val chosen = prefs.hybridCloudProvider
+            val key = prefs.getApiKey(chosen)
+            if (key.isBlank()) return null
             return AiTranslationClient(
                 provider = chosen,
-                apiKey = prefs.getApiKey(chosen),
+                apiKey = key,
                 baseUrl = prefs.getBaseUrl(chosen),
                 model = prefs.getModel(chosen),
                 systemPrompt = prefs.systemPrompt

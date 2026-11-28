@@ -10,7 +10,13 @@ class PreferencesHelper(context: Context) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
     var selectedProvider: ApiProvider
-        get() = ApiProvider.fromName(prefs.getString(KEY_PROVIDER, ApiProvider.DEEPSEEK.name))
+        get() {
+            val saved = prefs.getString(KEY_PROVIDER, null)
+            if (saved != null) return ApiProvider.fromName(saved)
+            // 老用户若已配置过 DeepSeek Key 默认沿用 DeepSeek；新安装用户默认直接进入“本地免费”
+            val hasLegacyDs = !prefs.getString(KEY_API_KEY, "").isNullOrBlank()
+            return if (hasLegacyDs) ApiProvider.DEEPSEEK else ApiProvider.LOCAL_FREE
+        }
         set(value) = prefs.edit().putString(KEY_PROVIDER, value.name).apply()
 
     fun getApiKey(provider: ApiProvider): String {
@@ -104,6 +110,20 @@ class PreferencesHelper(context: Context) {
         get() = prefs.getBoolean(KEY_LOCAL_HYBRID_CLOUD, false)
         set(value) = prefs.edit().putBoolean(KEY_LOCAL_HYBRID_CLOUD, value).apply()
 
+    var hybridCloudProvider: ApiProvider
+        get() {
+            val saved = prefs.getString(KEY_HYBRID_CLOUD_PROVIDER, null)
+            val parsed = ApiProvider.entries.firstOrNull { it.name == saved && it != ApiProvider.LOCAL_FREE }
+            if (parsed != null) return parsed
+            // 自动优先选中第一个已填写 Key 的云端厂商
+            return ApiProvider.cloudProviders.firstOrNull { getApiKey(it).isNotBlank() } ?: ApiProvider.DEEPSEEK
+        }
+        set(value) {
+            if (value != ApiProvider.LOCAL_FREE) {
+                prefs.edit().putString(KEY_HYBRID_CLOUD_PROVIDER, value.name).apply()
+            }
+        }
+
     companion object {
         private const val PREF_NAME = "livesub_settings"
         private const val KEY_PROVIDER = "selected_provider"
@@ -119,6 +139,7 @@ class PreferencesHelper(context: Context) {
         private const val KEY_OVERLAY_HEIGHT_DP = "overlay_height_dp"
         private const val KEY_LOCAL_MODEL_ID = "local_model_id"
         private const val KEY_LOCAL_HYBRID_CLOUD = "local_hybrid_cloud"
+        private const val KEY_HYBRID_CLOUD_PROVIDER = "hybrid_cloud_provider"
 
         const val DEFAULT_PROMPT = "你是实时直播字幕翻译。将输入的口语直接翻译为自然简洁的简体中文。仅输出译文，不要解释、不要加引号、不要重复上下文。"
     }
