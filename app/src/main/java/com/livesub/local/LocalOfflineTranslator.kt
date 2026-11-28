@@ -53,7 +53,7 @@ class LocalOfflineTranslator {
                         else "正在预置离线翻译语言包 ($src→$targetMlKit)..."
                     )
                     withTimeout(25000L) {
-                        suspendCancellableCoroutine { cont ->
+                        suspendCancellableCoroutine<Unit> { cont ->
                             client.downloadModelIfNeeded(conditions)
                                 .addOnSuccessListener { if (cont.isActive) cont.resume(Unit) }
                                 .addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
