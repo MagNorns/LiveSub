@@ -12,7 +12,7 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- ==================== TAB 1: 主页（FlClash 仪表盘风格） ==================== -->
+        <!-- ==================== TAB 1: 主页（Grok / X 黑白极简仪表盘） ==================== -->
         <ScrollView
             android:id="@+id/tabDashboard"
             android:layout_width="match_parent"
@@ -28,7 +28,7 @@
                 android:paddingTop="16dp"
                 android:paddingBottom="20dp">
 
-                <!-- 极简品牌顶栏 -->
+                <!-- 极简品牌顶栏 + 右上角中英双语切换 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -38,26 +38,54 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:letterSpacing="-0.02"
+                        android:letterSpacing="-0.03"
                         android:text="LiveSub"
                         android:textColor="@color/text_primary"
                         android:textSize="24sp"
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvBrandTag"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/bg_note_tag"
                         android:paddingHorizontal="8dp"
-                        android:paddingVertical="2dp"
+                        android:paddingVertical="3dp"
                         android:text="实时字幕"
-                        android:textColor="@color/brand_primary"
+                        android:textColor="@color/text_primary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnToggleLang"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="EN"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/bg_card"
+                        app:cornerRadius="17dp"
+                        app:icon="@drawable/ic_globe"
+                        app:iconPadding="5dp"
+                        app:iconSize="15dp"
+                        app:iconTint="@color/text_primary"
+                        app:strokeColor="@color/border_subtle"
+                        app:strokeWidth="1dp" />
                 </LinearLayout>
 
-                <!-- FlClash 风格主控 Hero 卡片 -->
+                <!-- Grok / X 曜石黑 Hero 主控卡片 -->
                 <LinearLayout
                     android:id="@+id/cardHero"
                     android:layout_width="match_parent"
@@ -77,11 +105,11 @@
                             android:id="@+id/tvHeroStatusBadge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:background="#26FFFFFF"
+                            android:background="#1AFFFFFF"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="4dp"
                             android:text="● 已就绪"
-                            android:textColor="#FFFFFF"
+                            android:textColor="#E4E4E7"
                             android:textSize="11sp"
                             android:textStyle="bold" />
 
@@ -96,7 +124,7 @@
                             android:layout_height="wrap_content"
                             android:paddingVertical="4dp"
                             android:text="切换引擎 ›"
-                            android:textColor="#CCFFFFFF"
+                            android:textColor="#A1A1AA"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -117,8 +145,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="系统内录 · 仅显示中文"
-                        android:textColor="#CCFFFFFF"
+                        android:text="系统内录 · 仅显示译文"
+                        android:textColor="#A1A1AA"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -128,14 +156,14 @@
                         android:layout_marginTop="18dp"
                         android:backgroundTint="#FFFFFF"
                         android:text="启动悬浮翻译"
-                        android:textColor="@color/brand_primary"
+                        android:textColor="#09090B"
                         android:textSize="15sp"
                         android:textStyle="bold"
                         app:cornerRadius="25dp"
                         app:elevation="0dp" />
                 </LinearLayout>
 
-                <!-- 音频与显示模式卡片 -->
+                <!-- 音频、目标语言与展示模式卡片 -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -153,6 +181,7 @@
                         android:padding="16dp">
 
                         <TextView
+                            android:id="@+id/tvAudioSectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="音源捕获"
@@ -190,7 +219,47 @@
                             android:layout_marginVertical="10dp"
                             android:background="@color/border_subtle" />
 
+                        <!-- 目标翻译语言选择行（全球通用，默认跟随手机系统） -->
+                        <LinearLayout
+                            android:id="@+id/rowTargetLanguage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingVertical="6dp">
+
+                            <TextView
+                                android:id="@+id/tvTargetLangTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="目标翻译语言"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvTargetLangValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_note_tag"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="4dp"
+                                android:text="跟随手机系统 ›"
+                                android:textColor="@color/text_primary"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginVertical="10dp"
+                            android:background="@color/border_subtle" />
+
                         <TextView
+                            android:id="@+id/tvSubtitleSectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="字幕展示"
@@ -211,7 +280,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:checked="true"
-                                android:text="仅显示中文"
+                                android:text="仅显示译文"
                                 android:textColor="@color/text_primary"
                                 android:textSize="13sp" />
 
@@ -220,7 +289,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="原文 + 中文双语"
+                                android:text="原文 + 译文双语"
                                 android:textColor="@color/text_primary"
                                 android:textSize="13sp" />
                         </RadioGroup>
@@ -246,6 +315,7 @@
                         android:padding="16dp">
 
                         <TextView
+                            android:id="@+id/tvAppearanceTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="悬浮窗外观（实时预览）"
@@ -253,7 +323,6 @@
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
-                        <!-- 实时微预览浮窗 -->
                         <LinearLayout
                             android:id="@+id/previewOverlayContainer"
                             android:layout_width="match_parent"
@@ -265,10 +334,11 @@
                             android:paddingVertical="10dp">
 
                             <TextView
+                                android:id="@+id/tvPreviewLabel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="LiveSub 预览"
-                                android:textColor="#94A3B8"
+                                android:textColor="#A1A1AA"
                                 android:textSize="10sp" />
 
                             <TextView
@@ -277,7 +347,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:text="Welcome to the live stream!"
-                                android:textColor="#B0E0E0E0"
+                                android:textColor="#B0E4E4E7"
                                 android:textSize="13sp" />
 
                             <TextView
@@ -291,7 +361,6 @@
                                 android:textStyle="bold" />
                         </LinearLayout>
 
-                        <!-- 字号滑块 -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -300,6 +369,7 @@
                             android:orientation="horizontal">
 
                             <TextView
+                                android:id="@+id/tvFontSizeLabel"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
@@ -312,7 +382,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="16 sp"
-                                android:textColor="@color/brand_primary"
+                                android:textColor="@color/text_primary"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -326,7 +396,6 @@
                             android:valueFrom="12"
                             android:valueTo="24" />
 
-                        <!-- 不透明度滑块 -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -335,6 +404,7 @@
                             android:orientation="horizontal">
 
                             <TextView
+                                android:id="@+id/tvOpacityLabel"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
@@ -347,7 +417,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="75 %"
-                                android:textColor="@color/brand_primary"
+                                android:textColor="@color/text_primary"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -367,7 +437,7 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- ==================== TAB 2: 引擎（本地免费模型 + 多云端 API） ==================== -->
+        <!-- ==================== TAB 2: 引擎 ==================== -->
         <ScrollView
             android:id="@+id/tabModels"
             android:layout_width="match_parent"
@@ -385,14 +455,17 @@
                 android:paddingBottom="24dp">
 
                 <TextView
+                    android:id="@+id/tvEnginesTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:letterSpacing="-0.02"
                     android:text="语音与翻译引擎"
                     android:textColor="@color/text_primary"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/tvEnginesSub"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -400,7 +473,6 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
-                <!-- 厂商选择胶囊（本地免费置顶第一位） -->
                 <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -468,7 +540,7 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
-                <!-- 本地免费离线模型卡片区 -->
+                <!-- 本地免费模型区 -->
                 <LinearLayout
                     android:id="@+id/layoutLocalConfig"
                     android:layout_width="match_parent"
@@ -482,7 +554,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
 
-                    <!-- 混合润色模式卡片（含明确的云端厂商选择器） -->
+                    <!-- 混合润色模式卡片 -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -504,6 +576,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
+                                    android:id="@+id/tvHybridTitle"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="混合润色模式（省 95% 费用）"
@@ -512,6 +585,7 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tvHybridSub"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -526,7 +600,6 @@
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <!-- 明确选择使用哪家云端 API 进行润色 -->
                         <LinearLayout
                             android:id="@+id/layoutHybridSelector"
                             android:layout_width="match_parent"
@@ -542,6 +615,7 @@
                                 android:background="@color/border_subtle" />
 
                             <TextView
+                                android:id="@+id/tvHybridPickLabel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="指定润色使用的云端厂商："
@@ -712,7 +786,7 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- ==================== TAB 3: 笔记（内嵌双语历史记录列表） ==================== -->
+        <!-- ==================== TAB 3: 笔记 ==================== -->
         <LinearLayout
             android:id="@+id/tabNotes"
             android:layout_width="match_parent"
@@ -730,9 +804,11 @@
                 android:paddingBottom="8dp">
 
                 <TextView
+                    android:id="@+id/tvNotesTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:letterSpacing="-0.02"
                     android:text="双语历史笔记"
                     android:textColor="@color/text_primary"
                     android:textSize="22sp"
@@ -746,7 +822,7 @@
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="3dp"
                     android:text="0 篇"
-                    android:textColor="@color/brand_primary"
+                    android:textColor="@color/text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -774,6 +850,7 @@
                     android:visibility="gone">
 
                     <TextView
+                        android:id="@+id/tvEmptyNotesTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="暂无直播笔记"
@@ -782,6 +859,7 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvEmptyNotesSub"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
@@ -796,7 +874,7 @@
 
     </FrameLayout>
 
-    <!-- 顶部分割线 + Material 3 底部导航栏 -->
+    <!-- 顶部分割线 + Grok / X 黑白底栏 -->
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
@@ -809,6 +887,8 @@
         android:background="@color/bg_card"
         app:elevation="0dp"
         app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+        app:itemIconTint="@color/text_primary"
+        app:itemTextColor="@color/text_primary"
         app:labelVisibilityMode="labeled"
         app:menu="@menu/bottom_nav_menu" />
 

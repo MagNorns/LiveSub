@@ -3,6 +3,7 @@ package com.livesub.util
 import android.content.Context
 import android.content.SharedPreferences
 import com.livesub.net.ApiProvider
+import java.util.Locale
 
 class PreferencesHelper(context: Context) {
 
@@ -74,9 +75,35 @@ class PreferencesHelper(context: Context) {
         get() = getModel(selectedProvider)
         set(value) = setModel(selectedProvider, value)
 
+    var appLanguage: String
+        get() {
+            val saved = prefs.getString(KEY_APP_LANG, null)
+            if (saved != null) return saved
+            return if (Locale.getDefault().language.startsWith("zh")) "zh" else "en"
+        }
+        set(value) = prefs.edit().putString(KEY_APP_LANG, value).apply()
+
+    val isEnglishUi: Boolean
+        get() = appLanguage == "en"
+
+    var targetLanguage: TargetLanguage
+        get() = TargetLanguage.fromCode(prefs.getString(KEY_TARGET_LANG, TargetLanguage.AUTO.code))
+        set(value) = prefs.edit().putString(KEY_TARGET_LANG, value.code).apply()
+
     var systemPrompt: String
-        get() = prefs.getString(KEY_PROMPT, DEFAULT_PROMPT) ?: DEFAULT_PROMPT
+        get() {
+            val saved = prefs.getString(KEY_PROMPT, null)
+            return if (saved.isNullOrBlank()) {
+                TargetLanguage.defaultPromptFor(targetLanguage)
+            } else {
+                saved
+            }
+        }
         set(value) = prefs.edit().putString(KEY_PROMPT, value.trim()).apply()
+
+    fun resetPromptToTargetDefault() {
+        prefs.edit().remove(KEY_PROMPT).apply()
+    }
 
     var useMic: Boolean
         get() = prefs.getBoolean(KEY_USE_MIC, false)
@@ -140,6 +167,8 @@ class PreferencesHelper(context: Context) {
         private const val KEY_LOCAL_MODEL_ID = "local_model_id"
         private const val KEY_LOCAL_HYBRID_CLOUD = "local_hybrid_cloud"
         private const val KEY_HYBRID_CLOUD_PROVIDER = "hybrid_cloud_provider"
+        private const val KEY_APP_LANG = "app_language"
+        private const val KEY_TARGET_LANG = "target_language"
 
         const val DEFAULT_PROMPT = "你是实时直播字幕翻译。将输入的口语直接翻译为自然简洁的简体中文。仅输出译文，不要解释、不要加引号、不要重复上下文。"
     }

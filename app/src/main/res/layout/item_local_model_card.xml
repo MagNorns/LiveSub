@@ -7,9 +7,8 @@
     android:layout_marginBottom="10dp"
     android:background="@drawable/bg_apple_card"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="15dp">
 
-    <!-- 顶部行：模型名称 + 推荐标签 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -21,7 +20,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="#1C1C1E"
+            android:textColor="#09090B"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -29,18 +28,18 @@
             android:id="@+id/tvModelBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_pill_gray"
+            android:background="@drawable/bg_note_tag"
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"
+            android:textColor="#18181B"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 属性胶囊行：厂商 / 体积 / 内存要求 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -51,7 +50,7 @@
             android:background="@drawable/bg_pill_gray"
             android:paddingHorizontal="7dp"
             android:paddingVertical="2dp"
-            android:textColor="#48484A"
+            android:textColor="#52525B"
             android:textSize="11sp" />
 
         <TextView
@@ -62,7 +61,7 @@
             android:background="@drawable/bg_pill_gray"
             android:paddingHorizontal="7dp"
             android:paddingVertical="2dp"
-            android:textColor="#48484A"
+            android:textColor="#52525B"
             android:textSize="11sp" />
 
         <TextView
@@ -73,31 +72,28 @@
             android:background="@drawable/bg_pill_gray"
             android:paddingHorizontal="7dp"
             android:paddingVertical="2dp"
-            android:textColor="#48484A"
+            android:textColor="#52525B"
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- 语种支持行 -->
     <TextView
         android:id="@+id/tvModelLanguages"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:textColor="#007AFF"
+        android:textColor="#18181B"
         android:textSize="12sp"
         android:textStyle="bold" />
 
-    <!-- 简明介绍 -->
     <TextView
         android:id="@+id/tvModelDesc"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:lineSpacingExtra="2dp"
-        android:textColor="#6E6E73"
+        android:textColor="#71717A"
         android:textSize="12sp" />
 
-    <!-- 下载进度区（下载时显现） -->
     <LinearLayout
         android:id="@+id/layoutProgress"
         android:layout_width="match_parent"
@@ -110,24 +106,23 @@
             android:id="@+id/progressDownload"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="6dp"
+            android:layout_height="5dp"
             android:max="100"
-            android:progressTint="#007AFF" />
+            android:progressTint="#09090B" />
 
         <TextView
             android:id="@+id/tvProgressStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textColor="#007AFF"
+            android:textColor="#52525B"
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- 底部操作栏 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -135,13 +130,13 @@
             android:id="@+id/btnModelAction"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="0dp"
-            android:layout_height="36dp"
+            android:layout_height="38dp"
             android:layout_weight="1"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="下载模型"
             android:textSize="13sp"
-            app:cornerRadius="18dp" />
+            app:cornerRadius="19dp" />
 
         <ImageView
             android:id="@+id/btnDeleteModel"

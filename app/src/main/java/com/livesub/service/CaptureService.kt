@@ -70,6 +70,7 @@ class CaptureService : Service() {
 
     private var lastOriginalText: String? = null
     private var lastTranslatedText: String? = null
+    private var targetLangCode: String = "zh"
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -88,6 +89,7 @@ class CaptureService : Service() {
         val prefs = PreferencesHelper(this)
         val useMic = prefs.useMic
         val isLocalMode = prefs.selectedProvider == ApiProvider.LOCAL_FREE
+        targetLangCode = prefs.targetLanguage.resolveCode()
 
         // 步骤 1：严格先调用 startForeground
         val notification = buildNotification()
@@ -276,7 +278,7 @@ class CaptureService : Service() {
             hybridCloudClient!!.translateTextOnly(original, lastOriginalText, lastTranslatedText)
         } else {
             val translator = localTranslator ?: return Result.success(SubtitleResult(original, original))
-            translator.translateToChinese(original)
+            translator.translate(original, targetLangCode)
         }
 
         val translated = translatedRes.getOrElse { return Result.failure(it) }.trim()

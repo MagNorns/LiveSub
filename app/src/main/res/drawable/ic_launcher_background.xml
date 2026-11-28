@@ -5,7 +5,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 深邃靛蓝到极光蓝对角渐变背景 -->
+    <!-- Grok / X 曜石黑哑光渐变底色 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -14,14 +14,9 @@
                 android:startX="0"
                 android:startY="0"
                 android:type="linear">
-                <item android:color="#1E1B4B" android:offset="0.0" />
-                <item android:color="#2563EB" android:offset="0.62" />
-                <item android:color="#06B6D4" android:offset="1.0" />
+                <item android:color="#27272A" android:offset="0.0" />
+                <item android:color="#09090B" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- 微妙的高光装饰圆弧 -->
-    <path
-        android:fillColor="#1AFFFFFF"
-        android:pathData="M86,-12 C110,8 118,40 106,66 C94,92 64,102 38,94 C64,84 82,58 84,28 C85,12 86,-12 86,-12 Z" />
 </vector>

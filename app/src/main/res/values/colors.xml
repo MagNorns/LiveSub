@@ -1,27 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- FlClash / Material 3 Expressive 现代冷灰+靛蓝配色体系 -->
-    <color name="bg_surface">#F4F6FA</color>
+    <!-- Grok / X 极简黑白高级配色体系 -->
+    <color name="bg_surface">#F7F7F8</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="bg_card_subtle">#F8FAFC</color>
-    <color name="border_subtle">#E6EAF2</color>
+    <color name="bg_card_subtle">#FAFAFA</color>
+    <color name="border_subtle">#E4E4E7</color>
 
-    <color name="brand_primary">#2563EB</color>
-    <color name="brand_primary_dark">#1D4ED8</color>
-    <color name="brand_container">#EEF2FF</color>
-    <color name="brand_accent">#06B6D4</color>
+    <color name="brand_primary">#09090B</color>
+    <color name="brand_primary_dark">#000000</color>
+    <color name="brand_container">#F4F4F5</color>
+    <color name="brand_accent">#27272A</color>
 
-    <color name="text_primary">#0F172A</color>
-    <color name="text_secondary">#64748B</color>
-    <color name="text_muted">#94A3B8</color>
+    <color name="text_primary">#09090B</color>
+    <color name="text_secondary">#52525B</color>
+    <color name="text_muted">#A1A1AA</color>
 
     <color name="status_active">#10B981</color>
     <color name="status_active_bg">#ECFDF5</color>
-    <color name="error_red">#EF4444</color>
+    <color name="error_red">#DC2626</color>
     <color name="error_red_bg">#FEF2F2</color>
 
-    <!-- 兼容已有引用 -->
-    <color name="accent_blue">#2563EB</color>
+    <!-- 兼容引用 -->
+    <color name="accent_blue">#09090B</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

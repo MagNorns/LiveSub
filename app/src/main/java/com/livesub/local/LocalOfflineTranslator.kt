@@ -14,8 +14,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * 端侧免费离线翻译器（基于 Google ML Kit）
- * 自动检测语种 -> 首次按需静默下载 ~30MB 对应语种包 -> 毫秒级离线翻译为简体中文
+ * 端侧免费离线翻译器（基于 Google ML Kit，支持全球 59 种目标语言）
+ * 自动检测源语种 -> 按需静默下载 ~30MB 对应语种包 -> 毫秒级离线翻译到目标语言
  */
 class LocalOfflineTranslator {
 
@@ -25,43 +25,43 @@ class LocalOfflineTranslator {
 
     private val languageIdentifier = LanguageIdentification.getClient()
     private val translators = ConcurrentHashMap<String, Translator>()
-    private val readyLanguages = ConcurrentHashMap.newKeySet<String>()
+    private val readyPairs = ConcurrentHashMap.newKeySet<String>()
 
-    suspend fun translateToChinese(text: String): Result<String> {
+    suspend fun translate(text: String, targetLangCode: String): Result<String> {
         val cleaned = text.trim()
         if (cleaned.isBlank()) return Result.success("")
 
         return try {
+            val targetMlKit = TranslateLanguage.fromLanguageTag(targetLangCode)
+                ?: TranslateLanguage.ENGLISH
+
             val detectedTag = try {
                 languageIdentifier.identifyLanguage(cleaned).awaitResult()
             } catch (_: Exception) {
                 "und"
             }
 
-            // 已是中文直接返回，避免无意义翻译
-            if (detectedTag.startsWith("zh")) {
+            val sourceMlKit = TranslateLanguage.fromLanguageTag(detectedTag)
+                ?: if (targetMlKit == TranslateLanguage.ENGLISH) TranslateLanguage.CHINESE else TranslateLanguage.ENGLISH
+
+            // 源语言与目标语言相同，直接返回原文
+            if (sourceMlKit == targetMlKit) {
                 return Result.success(cleaned)
             }
 
-            val mlKitLang = TranslateLanguage.fromLanguageTag(detectedTag)
-                ?: TranslateLanguage.ENGLISH
-
-            if (mlKitLang == TranslateLanguage.CHINESE) {
-                return Result.success(cleaned)
-            }
-
-            val translator = translators.getOrPut(mlKitLang) {
+            val pairKey = "$sourceMlKit->$targetMlKit"
+            val translator = translators.getOrPut(pairKey) {
                 val options = TranslatorOptions.Builder()
-                    .setSourceLanguage(mlKitLang)
-                    .setTargetLanguage(TranslateLanguage.CHINESE)
+                    .setSourceLanguage(sourceMlKit)
+                    .setTargetLanguage(targetMlKit)
                     .build()
                 Translation.getClient(options)
             }
 
-            if (!readyLanguages.contains(mlKitLang)) {
+            if (!readyPairs.contains(pairKey)) {
                 val conditions = DownloadConditions.Builder().build()
                 translator.downloadModelIfNeeded(conditions).awaitResult()
-                readyLanguages.add(mlKitLang)
+                readyPairs.add(pairKey)
             }
 
             val translated = translator.translate(cleaned).awaitResult().trim()
@@ -84,7 +84,7 @@ class LocalOfflineTranslator {
             }
         }
         translators.clear()
-        readyLanguages.clear()
+        readyPairs.clear()
     }
 
     private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { cont ->
