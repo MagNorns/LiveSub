@@ -9,7 +9,7 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-1.9.24-27272A?style=flat-square)](https://kotlinlang.org)
 [![BYOK & Offline](https://img.shields.io/badge/Mode-Free%20Offline%20%2B%20BYOK-10B981?style=flat-square)](#)
 
-[English](#english) · [简体中文](#简体中文)
+[English](#english) · [简体中文](#简体中文) · [𝕏 @MagNornsX](https://x.com/MagNornsX)
 
 </div>
 

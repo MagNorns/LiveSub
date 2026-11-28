@@ -201,6 +201,11 @@ class MainActivity : AppCompatActivity() {
         binding.tvPreviewCurr.text = if (en) "Welcome to the live stream, can you hear me?" else "欢迎来到直播间，大家听得清吗？"
         binding.tvFontSizeLabel.text = if (en) "Font Size" else "字幕字号"
         binding.tvOpacityLabel.text = if (en) "Background Opacity" else "背景不透明度"
+        binding.tvOpenSourceNote.text = if (en) {
+            "100% Open Source · No Backend Server · Local Storage Only"
+        } else {
+            "完全开源 · 无后端服务器 · 数据仅存本地"
+        }
 
         // 引擎页
         binding.tvEnginesTitle.text = if (en) "Speech & Translation Engines" else "语音与翻译引擎"
@@ -675,6 +680,22 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startWorkflow()
             }
+        }
+
+        binding.btnDevX.setOnClickListener {
+            openExternalUrl("https://x.com/MagNornsX")
+        }
+
+        binding.btnDevGithub.setOnClickListener {
+            openExternalUrl("https://github.com/MagNorns/LiveSub")
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, url, Toast.LENGTH_SHORT).show()
         }
     }
 
