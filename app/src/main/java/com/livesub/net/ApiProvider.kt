@@ -12,6 +12,12 @@ enum class ApiProvider(
         defaultModel = "deepseek-chat",
         description = "单 Key 完成语音识别 + 翻译（官方直连）"
     ),
+    LOCAL_FREE(
+        displayName = "本地免费",
+        defaultBaseUrl = "",
+        defaultModel = "",
+        description = "0 元免 API Key · 按手机内存自由下载端侧语音模型，配套端侧离线翻译"
+    ),
     OPENAI(
         displayName = "ChatGPT (OpenAI)",
         defaultBaseUrl = "https://api.openai.com/v1",

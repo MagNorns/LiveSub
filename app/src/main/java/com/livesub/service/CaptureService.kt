@@ -21,7 +21,12 @@ import com.livesub.MainActivity
 import com.livesub.R
 import com.livesub.audio.AudioChunker
 import com.livesub.history.HistoryDatabaseHelper
+import com.livesub.local.LocalModelCatalog
+import com.livesub.local.LocalOfflineTranslator
+import com.livesub.local.LocalSpeechRecognizer
 import com.livesub.net.AiTranslationClient
+import com.livesub.net.ApiProvider
+import com.livesub.net.SubtitleResult
 import com.livesub.overlay.FloatingOverlayManager
 import com.livesub.util.PreferencesHelper
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 录音、多模型翻译、双语笔记保存与悬浮窗前台服务
+ * 录音、多模型/本地离线翻译、双语笔记保存与悬浮窗前台服务
  */
 class CaptureService : Service() {
 
@@ -56,6 +61,9 @@ class CaptureService : Service() {
     private var audioChunker: AudioChunker? = null
     private var overlayManager: FloatingOverlayManager? = null
     private var aiClient: AiTranslationClient? = null
+    private var localRecognizer: LocalSpeechRecognizer? = null
+    private var localTranslator: LocalOfflineTranslator? = null
+    private var hybridCloudClient: AiTranslationClient? = null
     private var historyDb: HistoryDatabaseHelper? = null
     private var currentSessionId: Long = -1L
     private var pipelineJob: Job? = null
@@ -79,6 +87,7 @@ class CaptureService : Service() {
 
         val prefs = PreferencesHelper(this)
         val useMic = prefs.useMic
+        val isLocalMode = prefs.selectedProvider == ApiProvider.LOCAL_FREE
 
         // 步骤 1：严格先调用 startForeground
         val notification = buildNotification()
@@ -144,13 +153,19 @@ class CaptureService : Service() {
         }
 
         // 创建本次双语历史笔记会话
+        val sessionLabel = if (isLocalMode) {
+            val modelName = LocalModelCatalog.findById(prefs.selectedLocalModelId).name
+            if (prefs.localHybridUseCloudTranslate) "本地 $modelName + 云端润色" else "本地离线 ($modelName)"
+        } else {
+            prefs.selectedProvider.displayName
+        }
         try {
-            currentSessionId = historyDb?.createSession(prefs.selectedProvider.displayName) ?: -1L
+            currentSessionId = historyDb?.createSession(sessionLabel) ?: -1L
         } catch (e: Exception) {
             Log.e(TAG, "创建历史会话失败: ${e.message}", e)
         }
 
-        // 初始化升级版悬浮窗（支持滚动历史、左下角缩放、右下角暂停/继续、右上角关闭）
+        // 初始化升级版悬浮窗
         try {
             overlayManager = FloatingOverlayManager(
                 context = this,
@@ -164,8 +179,17 @@ class CaptureService : Service() {
             Log.e(TAG, "初始化悬浮窗异常: ${e.message}", e)
         }
 
-        // 初始化多厂商 AI 客户端
-        aiClient = AiTranslationClient.fromPreferences(prefs)
+        // 初始化识别与翻译引擎
+        if (isLocalMode) {
+            val spec = LocalModelCatalog.findById(prefs.selectedLocalModelId)
+            localRecognizer = LocalSpeechRecognizer(this, spec)
+            localTranslator = LocalOfflineTranslator()
+            if (prefs.localHybridUseCloudTranslate) {
+                hybridCloudClient = AiTranslationClient.fromAnyConfiguredCloud(prefs)
+            }
+        } else {
+            aiClient = AiTranslationClient.fromPreferences(prefs)
+        }
 
         // 初始化音频采集与断句器
         try {
@@ -179,25 +203,37 @@ class CaptureService : Service() {
             overlayManager?.showError("音频采集失败: ${e.message}")
         }
 
-        startPipeline(prefs.bilingual)
+        startPipeline(prefs.bilingual, isLocalMode)
 
         return START_NOT_STICKY
     }
 
-    private fun startPipeline(isBilingual: Boolean) {
+    private fun startPipeline(isBilingual: Boolean, isLocalMode: Boolean) {
         val chunker = audioChunker ?: return
-        val client = aiClient ?: return
         val overlay = overlayManager ?: return
 
         pipelineJob = serviceScope.launch(Dispatchers.IO) {
+            if (isLocalMode) {
+                val initRes = localRecognizer?.init()
+                if (initRes != null && initRes.isFailure) {
+                    overlay.showError("本地模型加载失败: ${initRes.exceptionOrNull()?.message}")
+                    return@launch
+                }
+            }
+
             for (wavBytes in chunker.chunkChannel) {
                 if (chunker.isPaused) continue
 
-                val result = client.processAudioChunk(
-                    wavBytes = wavBytes,
-                    previousOriginal = lastOriginalText,
-                    previousTranslated = lastTranslatedText
-                )
+                val result: Result<SubtitleResult?> = if (isLocalMode) {
+                    processLocally(wavBytes)
+                } else {
+                    val client = aiClient ?: continue
+                    client.processAudioChunk(
+                        wavBytes = wavBytes,
+                        previousOriginal = lastOriginalText,
+                        previousTranslated = lastTranslatedText
+                    )
+                }
 
                 val subtitle = result.getOrElse { err ->
                     overlay.showError(err.message ?: "请求异常")
@@ -211,7 +247,6 @@ class CaptureService : Service() {
                         originalText = subtitle.original
                     )
 
-                    // 实时持久化双语记录到本地笔记库
                     try {
                         if (currentSessionId > 0L) {
                             historyDb?.addEntry(currentSessionId, subtitle.original, subtitle.translated)
@@ -227,6 +262,27 @@ class CaptureService : Service() {
         }
     }
 
+    private suspend fun processLocally(wavBytes: ByteArray): Result<SubtitleResult?> {
+        val recognizer = localRecognizer ?: return Result.failure(IllegalStateException("本地识别引擎未就绪"))
+        val asrRes = recognizer.transcribeWav(wavBytes)
+        val original = asrRes.getOrElse { return Result.failure(it) }.trim()
+        if (original.isBlank()) return Result.success(null)
+
+        val translatedRes = if (hybridCloudClient != null) {
+            hybridCloudClient!!.translateTextOnly(original, lastOriginalText, lastTranslatedText)
+        } else {
+            val translator = localTranslator ?: return Result.success(SubtitleResult(original, original))
+            translator.translateToChinese(original)
+        }
+
+        val translated = translatedRes.getOrElse { return Result.failure(it) }.trim()
+        return if (translated.isBlank()) {
+            Result.success(null)
+        } else {
+            Result.success(SubtitleResult(original = original, translated = translated))
+        }
+    }
+
     private fun stopCaptureService() {
         isRunning = false
         pipelineJob?.cancel()
@@ -234,6 +290,13 @@ class CaptureService : Service() {
 
         audioChunker?.stop()
         audioChunker = null
+
+        localRecognizer?.release()
+        localRecognizer = null
+
+        localTranslator?.close()
+        localTranslator = null
+        hybridCloudClient = null
 
         overlayManager?.hide()
         overlayManager = null

@@ -6,3 +6,6 @@
 
 # Keep Coroutines
 -keepnames class kotlinx.coroutines.** { *; }
+
+# Keep Sherpa-ONNX JNI bindings
+-keep class com.k2fsa.sherpa.onnx.** { *; }

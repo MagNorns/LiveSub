@@ -96,6 +96,14 @@ class PreferencesHelper(context: Context) {
         get() = prefs.getInt(KEY_OVERLAY_HEIGHT_DP, 200)
         set(value) = prefs.edit().putInt(KEY_OVERLAY_HEIGHT_DP, value).apply()
 
+    var selectedLocalModelId: String
+        get() = prefs.getString(KEY_LOCAL_MODEL_ID, "sensevoice_small") ?: "sensevoice_small"
+        set(value) = prefs.edit().putString(KEY_LOCAL_MODEL_ID, value).apply()
+
+    var localHybridUseCloudTranslate: Boolean
+        get() = prefs.getBoolean(KEY_LOCAL_HYBRID_CLOUD, false)
+        set(value) = prefs.edit().putBoolean(KEY_LOCAL_HYBRID_CLOUD, value).apply()
+
     companion object {
         private const val PREF_NAME = "livesub_settings"
         private const val KEY_PROVIDER = "selected_provider"
@@ -109,6 +117,8 @@ class PreferencesHelper(context: Context) {
         private const val KEY_OPACITY = "opacity"
         private const val KEY_OVERLAY_WIDTH_DP = "overlay_width_dp"
         private const val KEY_OVERLAY_HEIGHT_DP = "overlay_height_dp"
+        private const val KEY_LOCAL_MODEL_ID = "local_model_id"
+        private const val KEY_LOCAL_HYBRID_CLOUD = "local_hybrid_cloud"
 
         const val DEFAULT_PROMPT = "你是实时直播字幕翻译。将输入的口语直接翻译为自然简洁的简体中文。仅输出译文，不要解释、不要加引号、不要重复上下文。"
     }

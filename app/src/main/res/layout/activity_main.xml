@@ -103,6 +103,13 @@
                             android:text="DeepSeek" />
 
                         <com.google.android.material.chip.Chip
+                            android:id="@+id/chipLocalFree"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="本地免费" />
+
+                        <com.google.android.material.chip.Chip
                             android:id="@+id/chipOpenAi"
                             style="@style/Widget.Material3.Chip.Filter"
                             android:layout_width="wrap_content"
@@ -141,72 +148,135 @@
                     android:textColor="#607D8B"
                     android:textSize="12sp" />
 
-                <!-- API Key -->
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilApiKey"
+                <!-- 云端 API 配置区 -->
+                <LinearLayout
+                    android:id="@+id/layoutCloudConfig"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:hint="API Key"
-                    app:endIconMode="password_toggle">
+                    android:orientation="vertical">
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etApiKey"
+                    <!-- API Key -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilApiKey"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="textPassword"
-                        android:maxLines="1" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:layout_marginTop="10dp"
+                        android:hint="API Key"
+                        app:endIconMode="password_toggle">
 
-                <!-- Base URL -->
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilBaseUrl"
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etApiKey"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textPassword"
+                            android:maxLines="1" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Base URL -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilBaseUrl"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="Base URL (支持自定义中转站)">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etBaseUrl"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textUri"
+                            android:maxLines="1" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- Model -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilModel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="模型名称">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etModel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="text"
+                            android:maxLines="1" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <!-- System Prompt -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilPrompt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="翻译提示词 (System Prompt)">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etPrompt"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="top"
+                            android:inputType="textMultiLine"
+                            android:lines="3"
+                            android:maxLines="6" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+
+                <!-- 本地免费离线模型卡片区（选中“本地免费”时展示） -->
+                <LinearLayout
+                    android:id="@+id/layoutLocalConfig"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="Base URL (支持自定义中转站)">
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etBaseUrl"
+                    <LinearLayout
+                        android:id="@+id/llLocalModelCards"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="textUri"
-                        android:maxLines="1" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:orientation="vertical" />
 
-                <!-- Model -->
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilModel"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="模型名称">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etModel"
+                    <!-- 黄金混合省钱开关 -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:maxLines="1" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/bg_apple_card"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="12dp">
 
-                <!-- System Prompt -->
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilPrompt"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="翻译提示词 (System Prompt)">
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etPrompt"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="top"
-                        android:inputType="textMultiLine"
-                        android:lines="3"
-                        android:maxLines="6" />
-                </com.google.android.material.textfield.TextInputLayout>
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="混合润色模式（省 95% 费用）"
+                                android:textColor="#1C1C1E"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="关闭：全程 0 元离线（ML Kit 翻译）\n开启：本地免费识别 + 已填云端模型润色译文"
+                                android:textColor="#6E6E73"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchHybridCloud"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                </LinearLayout>
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

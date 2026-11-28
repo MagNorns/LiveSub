@@ -4,27 +4,46 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.LayoutInflater
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import com.livesub.databinding.ActivityMainBinding
+import com.livesub.databinding.ItemLocalModelCardBinding
 import com.livesub.history.HistoryListActivity
+import com.livesub.local.LocalModelCatalog
+import com.livesub.local.LocalModelManager
+import com.livesub.local.LocalModelSpec
+import com.livesub.net.AiTranslationClient
 import com.livesub.net.ApiProvider
 import com.livesub.service.CaptureService
 import com.livesub.util.PreferencesHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: PreferencesHelper
+    private lateinit var localModelManager: LocalModelManager
+    private val uiScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var isUpdatingProviderUi = false
+    private val downloadingModels = mutableSetOf<String>()
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -56,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         prefs = PreferencesHelper(this)
+        localModelManager = LocalModelManager(this)
 
         initViews()
         bindEvents()
@@ -66,10 +86,16 @@ class MainActivity : AppCompatActivity() {
         updateButtonStatus()
     }
 
+    override fun onDestroy() {
+        uiScope.cancel()
+        super.onDestroy()
+    }
+
     private fun initViews() {
         selectProviderChip(prefs.selectedProvider)
         refreshProviderFields(prefs.selectedProvider)
         binding.etPrompt.setText(prefs.systemPrompt)
+        binding.switchHybridCloud.isChecked = prefs.localHybridUseCloudTranslate
 
         if (prefs.useMic) {
             binding.rbMicAudio.isChecked = true
@@ -93,6 +119,7 @@ class MainActivity : AppCompatActivity() {
     private fun selectProviderChip(provider: ApiProvider) {
         val chipId = when (provider) {
             ApiProvider.DEEPSEEK -> R.id.chipDeepSeek
+            ApiProvider.LOCAL_FREE -> R.id.chipLocalFree
             ApiProvider.OPENAI -> R.id.chipOpenAi
             ApiProvider.GEMINI -> R.id.chipGemini
             ApiProvider.CLAUDE -> R.id.chipClaude
@@ -104,24 +131,159 @@ class MainActivity : AppCompatActivity() {
     private fun refreshProviderFields(provider: ApiProvider) {
         isUpdatingProviderUi = true
         binding.tvProviderHint.text = provider.description
-        binding.tilApiKey.hint = "${provider.displayName} API Key"
-        binding.etApiKey.setText(prefs.getApiKey(provider))
-        binding.etBaseUrl.setText(prefs.getBaseUrl(provider))
-        binding.etModel.setText(prefs.getModel(provider))
+
+        if (provider == ApiProvider.LOCAL_FREE) {
+            binding.layoutCloudConfig.visibility = View.GONE
+            binding.layoutLocalConfig.visibility = View.VISIBLE
+            renderLocalModelCards()
+        } else {
+            binding.layoutCloudConfig.visibility = View.VISIBLE
+            binding.layoutLocalConfig.visibility = View.GONE
+            binding.tilApiKey.hint = "${provider.displayName} API Key"
+            binding.etApiKey.setText(prefs.getApiKey(provider))
+            binding.etBaseUrl.setText(prefs.getBaseUrl(provider))
+            binding.etModel.setText(prefs.getModel(provider))
+        }
         isUpdatingProviderUi = false
     }
 
+    private fun renderLocalModelCards() {
+        val container = binding.llLocalModelCards
+        container.removeAllViews()
+
+        val selectedId = prefs.selectedLocalModelId
+        val inflater = LayoutInflater.from(this)
+
+        for (spec in LocalModelCatalog.models) {
+            val cardBinding = ItemLocalModelCardBinding.inflate(inflater, container, false)
+            bindModelCard(cardBinding, spec, selectedId)
+            container.addView(cardBinding.root)
+        }
+    }
+
+    private fun bindModelCard(
+        card: ItemLocalModelCardBinding,
+        spec: LocalModelSpec,
+        selectedId: String
+    ) {
+        val isDownloaded = localModelManager.isDownloaded(spec)
+        val isSelected = isDownloaded && spec.id == selectedId
+        val isDownloading = downloadingModels.contains(spec.id)
+
+        card.cardModelRoot.setBackgroundResource(
+            if (isSelected) R.drawable.bg_apple_card_selected else R.drawable.bg_apple_card
+        )
+
+        card.tvModelName.text = spec.name
+        card.tvModelVendor.text = spec.vendor
+        card.tvModelSize.text = spec.sizeLabel
+        card.tvModelRam.text = spec.ramLabel
+        card.tvModelLanguages.text = spec.languages
+        card.tvModelDesc.text = spec.description
+
+        // 苹果风柔和彩色角标
+        card.tvModelBadge.text = spec.badge
+        card.tvModelBadge.setTextColor(Color.parseColor(spec.badgeTextHex))
+        val badgeDrawable = GradientDrawable().apply {
+            cornerRadius = 8f * resources.displayMetrics.density
+            setColor(Color.parseColor(spec.badgeBgHex))
+        }
+        card.tvModelBadge.background = badgeDrawable
+
+        when {
+            isDownloading -> {
+                card.layoutProgress.visibility = View.VISIBLE
+                card.btnModelAction.isEnabled = false
+                card.btnModelAction.text = "下载中..."
+                card.btnDeleteModel.visibility = View.GONE
+            }
+            isSelected -> {
+                card.layoutProgress.visibility = View.GONE
+                card.btnModelAction.isEnabled = false
+                card.btnModelAction.text = "✓ 当前使用中"
+                card.btnModelAction.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#E8F3FF"))
+                card.btnModelAction.setTextColor(Color.parseColor("#007AFF"))
+                card.btnDeleteModel.visibility = View.VISIBLE
+            }
+            isDownloaded -> {
+                card.layoutProgress.visibility = View.GONE
+                card.btnModelAction.isEnabled = true
+                card.btnModelAction.text = "使用此模型"
+                card.btnModelAction.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F2F2F7"))
+                card.btnModelAction.setTextColor(Color.parseColor("#1C1C1E"))
+                card.btnDeleteModel.visibility = View.VISIBLE
+            }
+            else -> {
+                card.layoutProgress.visibility = View.GONE
+                card.btnModelAction.isEnabled = true
+                card.btnModelAction.text = "下载模型 (${spec.sizeLabel})"
+                card.btnModelAction.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#007AFF"))
+                card.btnModelAction.setTextColor(Color.WHITE)
+                card.btnDeleteModel.visibility = View.GONE
+            }
+        }
+
+        card.btnModelAction.setOnClickListener {
+            if (isDownloaded) {
+                prefs.selectedLocalModelId = spec.id
+                renderLocalModelCards()
+                Toast.makeText(this, "已切换为 ${spec.name}", Toast.LENGTH_SHORT).show()
+            } else {
+                startModelDownload(card, spec)
+            }
+        }
+
+        card.btnDeleteModel.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("删除本地模型？")
+                .setMessage("删除「${spec.name}」可释放约 ${spec.sizeLabel} 手机空间，随时可重新下载。")
+                .setPositiveButton("删除") { _, _ ->
+                    localModelManager.deleteModel(spec)
+                    renderLocalModelCards()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+    }
+
+    private fun startModelDownload(card: ItemLocalModelCardBinding, spec: LocalModelSpec) {
+        if (downloadingModels.contains(spec.id)) return
+        downloadingModels.add(spec.id)
+        card.layoutProgress.visibility = View.VISIBLE
+        card.progressDownload.progress = 0
+        card.tvProgressStatus.text = "正在连接镜像源..."
+        card.btnModelAction.isEnabled = false
+        card.btnModelAction.text = "下载中..."
+
+        uiScope.launch {
+            val result = localModelManager.downloadModel(spec) { percent, statusText ->
+                runOnUiThread {
+                    card.progressDownload.progress = percent
+                    card.tvProgressStatus.text = statusText
+                }
+            }
+            downloadingModels.remove(spec.id)
+            result.onSuccess {
+                prefs.selectedLocalModelId = spec.id
+                Toast.makeText(this@MainActivity, "${spec.name} 下载完成并已启用！", Toast.LENGTH_SHORT).show()
+                renderLocalModelCards()
+            }.onFailure { err ->
+                Toast.makeText(this@MainActivity, "下载失败: ${err.message}", Toast.LENGTH_LONG).show()
+                renderLocalModelCards()
+            }
+        }
+    }
+
     private fun bindEvents() {
-        // 打开历史笔记页
         binding.btnHistory.setOnClickListener {
             startActivity(Intent(this, HistoryListActivity::class.java))
         }
 
-        // 切换模型厂商
         binding.chipGroupProvider.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             val provider = when (checkedId) {
                 R.id.chipDeepSeek -> ApiProvider.DEEPSEEK
+                R.id.chipLocalFree -> ApiProvider.LOCAL_FREE
                 R.id.chipOpenAi -> ApiProvider.OPENAI
                 R.id.chipGemini -> ApiProvider.GEMINI
                 R.id.chipClaude -> ApiProvider.CLAUDE
@@ -134,15 +296,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 各厂商独立保存配置
+        binding.switchHybridCloud.setOnCheckedChangeListener { _, isChecked ->
+            prefs.localHybridUseCloudTranslate = isChecked
+        }
+
         binding.etApiKey.doAfterTextChanged {
-            if (!isUpdatingProviderUi) prefs.apiKey = it?.toString() ?: ""
+            if (!isUpdatingProviderUi && prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
+                prefs.apiKey = it?.toString() ?: ""
+            }
         }
         binding.etBaseUrl.doAfterTextChanged {
-            if (!isUpdatingProviderUi) prefs.baseUrl = it?.toString() ?: ""
+            if (!isUpdatingProviderUi && prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
+                prefs.baseUrl = it?.toString() ?: ""
+            }
         }
         binding.etModel.doAfterTextChanged {
-            if (!isUpdatingProviderUi) prefs.model = it?.toString() ?: ""
+            if (!isUpdatingProviderUi && prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
+                prefs.model = it?.toString() ?: ""
+            }
         }
         binding.etPrompt.doAfterTextChanged {
             prefs.systemPrompt = it?.toString() ?: ""
@@ -189,22 +360,38 @@ class MainActivity : AppCompatActivity() {
 
     private fun startWorkflow() {
         val provider = prefs.selectedProvider
-        if (prefs.apiKey.isBlank()) {
-            Toast.makeText(this, "请先填写 ${provider.displayName} API Key", Toast.LENGTH_SHORT).show()
-            binding.etApiKey.requestFocus()
-            return
-        }
+        if (provider == ApiProvider.LOCAL_FREE) {
+            val selectedModel = LocalModelCatalog.findById(prefs.selectedLocalModelId)
+            if (!localModelManager.isDownloaded(selectedModel)) {
+                Toast.makeText(this, "请先在上方卡片下载一个本地语音模型", Toast.LENGTH_LONG).show()
+                return
+            }
+            if (prefs.localHybridUseCloudTranslate && AiTranslationClient.fromAnyConfiguredCloud(prefs) == null) {
+                Toast.makeText(
+                    this,
+                    "已开启混合润色模式，请先在任意云端厂商填写 API Key，或关闭该开关使用纯离线翻译",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        } else {
+            if (prefs.apiKey.isBlank()) {
+                Toast.makeText(this, "请先填写 ${provider.displayName} API Key", Toast.LENGTH_SHORT).show()
+                binding.etApiKey.requestFocus()
+                return
+            }
 
-        if (provider == ApiProvider.CLAUDE &&
-            prefs.getApiKey(ApiProvider.DEEPSEEK).isBlank() &&
-            prefs.getApiKey(ApiProvider.OPENAI).isBlank()
-        ) {
-            Toast.makeText(
-                this,
-                "Claude 需借用 DeepSeek 或 ChatGPT 的 Key 进行语音识别，请先切换填写其中一个",
-                Toast.LENGTH_LONG
-            ).show()
-            return
+            if (provider == ApiProvider.CLAUDE &&
+                prefs.getApiKey(ApiProvider.DEEPSEEK).isBlank() &&
+                prefs.getApiKey(ApiProvider.OPENAI).isBlank()
+            ) {
+                Toast.makeText(
+                    this,
+                    "Claude 需借用 DeepSeek 或 ChatGPT 的 Key 进行语音识别，请先切换填写其中一个",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
         }
 
         // 1. 检查悬浮窗权限

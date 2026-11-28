@@ -74,6 +74,27 @@ class AiTranslationClient(
                 fallbackAsrBaseUrl = fallbackUrl
             )
         }
+
+        /**
+         * 混合省钱模式专用：从已填写 API Key 的云端厂商中自动挑选一个用于纯文本翻译
+         */
+        fun fromAnyConfiguredCloud(prefs: PreferencesHelper): AiTranslationClient? {
+            val candidates = listOf(
+                ApiProvider.DEEPSEEK,
+                ApiProvider.OPENAI,
+                ApiProvider.GEMINI,
+                ApiProvider.CLAUDE,
+                ApiProvider.CUSTOM
+            )
+            val chosen = candidates.firstOrNull { prefs.getApiKey(it).isNotBlank() } ?: return null
+            return AiTranslationClient(
+                provider = chosen,
+                apiKey = prefs.getApiKey(chosen),
+                baseUrl = prefs.getBaseUrl(chosen),
+                model = prefs.getModel(chosen),
+                systemPrompt = prefs.systemPrompt
+            )
+        }
     }
 
     private val httpClient = OkHttpClient.Builder()
@@ -114,7 +135,7 @@ class AiTranslationClient(
                     )
                 }
             }
-            ApiProvider.GEMINI -> Result.success("") // unreachable
+            ApiProvider.GEMINI, ApiProvider.LOCAL_FREE -> Result.success("")
         }
 
         val originalText = asrResult.getOrElse { return@withContext Result.failure(it) }.trim()
@@ -123,7 +144,25 @@ class AiTranslationClient(
         }
 
         // 第二步：文本翻译
-        val translateResult = when (provider) {
+        val translateResult = translateTextOnly(originalText, previousOriginal, previousTranslated)
+        val translatedText = translateResult.getOrElse { return@withContext Result.failure(it) }.trim()
+        if (translatedText.isBlank()) {
+            return@withContext Result.success(null)
+        }
+
+        Result.success(SubtitleResult(original = originalText, translated = translatedText))
+    }
+
+    /**
+     * 纯文本翻译入口（供云端流程与“本地 ASR + 云端翻译”混合模式共用）
+     */
+    suspend fun translateTextOnly(
+        originalText: String,
+        previousOriginal: String? = null,
+        previousTranslated: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (originalText.isBlank()) return@withContext Result.success("")
+        when (provider) {
             ApiProvider.DEEPSEEK -> translateWithOpenAiCompat(
                 url = "${cleanUrl(baseUrl)}/chat/completions",
                 key = apiKey,
@@ -149,15 +188,53 @@ class AiTranslationClient(
                 previousOriginal = previousOriginal,
                 previousTranslated = previousTranslated
             )
-            ApiProvider.GEMINI -> Result.success("") // unreachable
+            ApiProvider.GEMINI -> translateTextWithGemini(
+                currentText = originalText,
+                previousOriginal = previousOriginal,
+                previousTranslated = previousTranslated
+            )
+            ApiProvider.LOCAL_FREE -> Result.success(originalText)
+        }
+    }
+
+    private fun translateTextWithGemini(
+        currentText: String,
+        previousOriginal: String?,
+        previousTranslated: String?
+    ): Result<String> {
+        val base = cleanUrl(baseUrl)
+        val url = "$base/models/$model:generateContent?key=$apiKey"
+        val prompt = "$systemPrompt\n\n${buildContextPrompt(currentText, previousOriginal, previousTranslated)}"
+
+        val payload = JSONObject().apply {
+            put("contents", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply { put("text", prompt) })
+                    })
+                })
+            })
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.3)
+                put("maxOutputTokens", 256)
+            })
         }
 
-        val translatedText = translateResult.getOrElse { return@withContext Result.failure(it) }.trim()
-        if (translatedText.isBlank()) {
-            return@withContext Result.success(null)
-        }
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(MEDIA_TYPE_JSON))
+            .build()
 
-        Result.success(SubtitleResult(original = originalText, translated = translatedText))
+        return executeAndParseText(request, "Gemini 翻译") { body ->
+            JSONObject(body).optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text", "")
+                ?.trim() ?: ""
+        }
     }
 
     /**
