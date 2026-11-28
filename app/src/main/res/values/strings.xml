@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">LiveSub 实时字幕</string>
+    <string name="channel_name">LiveSub 录制与字幕服务</string>
+    <string name="channel_desc">正在后台捕获音频并实时生成翻译字幕</string>
+    <string name="service_running">正在运行实时翻译悬浮窗</string>
+    <string name="stop_service">停止</string>
+</resources>

@@ -1,0 +1,283 @@
+package com.livesub.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.livesub.MainActivity
+import com.livesub.R
+import com.livesub.audio.AudioChunker
+import com.livesub.net.DeepSeekClient
+import com.livesub.overlay.FloatingOverlayManager
+import com.livesub.util.PreferencesHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * 录音与实时字幕前台服务
+ * 严格按照 Android 14+ 规范：
+ * 1. 启动时先 startForeground，再获取 MediaProjection
+ * 2. 注册 MediaProjection.Callback，防僵尸浮窗
+ * 3. 异步并发管道：ASR -> Chat Completions -> 浮窗更新
+ */
+class CaptureService : Service() {
+
+    companion object {
+        private const val TAG = "CaptureService"
+        const val NOTIFICATION_ID = 1001
+        const val CHANNEL_ID = "livesub_capture_channel"
+
+        const val ACTION_START = "com.livesub.action.START"
+        const val ACTION_STOP = "com.livesub.action.STOP"
+        const val EXTRA_RESULT_CODE = "extra_result_code"
+        const val EXTRA_DATA = "extra_data"
+
+        @Volatile
+        var isRunning = false
+            private set
+    }
+
+    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private var mediaProjection: MediaProjection? = null
+    private var audioChunker: AudioChunker? = null
+    private var overlayManager: FloatingOverlayManager? = null
+    private var deepSeekClient: DeepSeekClient? = null
+    private var pipelineJob: Job? = null
+
+    private var lastOriginalText: String? = null
+    private var lastTranslatedText: String? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null || intent.action == ACTION_STOP) {
+            stopCaptureService()
+            return START_NOT_STICKY
+        }
+
+        val prefs = PreferencesHelper(this)
+        val useMic = prefs.useMic
+
+        // 步骤 1：严格先调用 startForeground（Android 14+ 强制顺序防崩溃）
+        val notification = buildNotification()
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (useMic) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+        } else {
+            0
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, serviceType)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        isRunning = true
+
+        // 步骤 2：若为系统内录，在 startForeground 之后获取 MediaProjection
+        if (!useMic) {
+            val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+            val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_DATA)
+            }
+
+            if (resultCode != 0 && resultData != null) {
+                val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                mediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
+
+                // 防僵尸浮窗：注册 Callback 监控外部关闭或 App 退出演示
+                mediaProjection?.registerCallback(object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        super.onStop()
+                        Log.i(TAG, "MediaProjection 被系统或用户停止，自动清理浮窗并停止服务")
+                        stopCaptureService()
+                    }
+                }, Handler(Looper.getMainLooper()))
+            } else {
+                Log.e(TAG, "未能获取有效的 MediaProjection 授权数据")
+                stopCaptureService()
+                return START_NOT_STICKY
+            }
+        }
+
+        // 初始化悬浮窗
+        overlayManager = FloatingOverlayManager(this) {
+            stopCaptureService()
+        }
+        overlayManager?.show(prefs.fontSizeSp, prefs.opacityPercent)
+
+        // 初始化 API 客户端
+        deepSeekClient = DeepSeekClient(
+            apiKey = prefs.apiKey,
+            baseUrl = prefs.baseUrl,
+            model = prefs.model,
+            systemPrompt = prefs.systemPrompt
+        )
+
+        // 初始化音频采集与断句器
+        audioChunker = AudioChunker(
+            mediaProjection = mediaProjection,
+            useMic = useMic
+        )
+        audioChunker?.start(serviceScope)
+
+        // 启动异步并发处理管道
+        startPipeline(prefs.bilingual)
+
+        return START_NOT_STICKY
+    }
+
+    private fun startPipeline(isBilingual: Boolean) {
+        val chunker = audioChunker ?: return
+        val client = deepSeekClient ?: return
+        val overlay = overlayManager ?: return
+
+        pipelineJob = serviceScope.launch(Dispatchers.IO) {
+            for (wavBytes in chunker.chunkChannel) {
+                // 第一步：语音转文字 (DeepSeek Tool ASR API)
+                val asrResult = client.transcribeAudio(wavBytes)
+                val originalText = asrResult.getOrElse { err ->
+                    val errMsg = err.message ?: "ASR 异常"
+                    overlay.showError(errMsg)
+                    null
+                }
+
+                if (originalText.isNullOrBlank()) {
+                    continue
+                }
+
+                // 第二步：口语翻译 (DeepSeek Chat Completions API)
+                val translateResult = client.translateText(
+                    currentText = originalText,
+                    previousOriginal = lastOriginalText,
+                    previousTranslated = lastTranslatedText
+                )
+
+                val translatedText = translateResult.getOrElse { err ->
+                    val errMsg = err.message ?: "翻译异常"
+                    overlay.showError(errMsg)
+                    null
+                }
+
+                if (!translatedText.isNullOrBlank()) {
+                    overlay.updateSubtitle(
+                        currentText = translatedText,
+                        isBilingual = isBilingual,
+                        originalText = originalText
+                    )
+                    lastOriginalText = originalText
+                    lastTranslatedText = translatedText
+                }
+            }
+        }
+    }
+
+    private fun stopCaptureService() {
+        isRunning = false
+        pipelineJob?.cancel()
+        pipelineJob = null
+
+        audioChunker?.stop()
+        audioChunker = null
+
+        overlayManager?.hide()
+        overlayManager = null
+
+        try {
+            mediaProjection?.stop()
+        } catch (e: Exception) {
+            Log.e(TAG, "停止 MediaProjection 异常: ${e.message}")
+        }
+        mediaProjection = null
+
+        serviceScope.cancel()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        stopSelf()
+    }
+
+    private fun buildNotification(): Notification {
+        val stopIntent = Intent(this, CaptureService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val mainIntent = Intent(this, MainActivity::class.java)
+        val mainPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            mainIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.service_running))
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentIntent(mainPendingIntent)
+            .addAction(
+                R.drawable.ic_close,
+                getString(R.string.stop_service),
+                stopPendingIntent
+            )
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.channel_desc)
+            }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        stopCaptureService()
+        super.onDestroy()
+    }
+}

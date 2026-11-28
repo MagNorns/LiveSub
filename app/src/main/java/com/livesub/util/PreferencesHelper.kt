@@ -1,0 +1,58 @@
+package com.livesub.util
+
+import android.content.Context
+import android.content.SharedPreferences
+
+class PreferencesHelper(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+
+    var apiKey: String
+        get() = prefs.getString(KEY_API_KEY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_API_KEY, value.trim()).apply()
+
+    var baseUrl: String
+        get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
+        set(value) = prefs.edit().putString(KEY_BASE_URL, value.trim()).apply()
+
+    var model: String
+        get() = prefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+        set(value) = prefs.edit().putString(KEY_MODEL, value.trim()).apply()
+
+    var systemPrompt: String
+        get() = prefs.getString(KEY_PROMPT, DEFAULT_PROMPT) ?: DEFAULT_PROMPT
+        set(value) = prefs.edit().putString(KEY_PROMPT, value.trim()).apply()
+
+    var useMic: Boolean
+        get() = prefs.getBoolean(KEY_USE_MIC, false)
+        set(value) = prefs.edit().putBoolean(KEY_USE_MIC, value).apply()
+
+    var bilingual: Boolean
+        get() = prefs.getBoolean(KEY_BILINGUAL, false)
+        set(value) = prefs.edit().putBoolean(KEY_BILINGUAL, value).apply()
+
+    var fontSizeSp: Int
+        get() = prefs.getInt(KEY_FONT_SIZE, 16)
+        set(value) = prefs.edit().putInt(KEY_FONT_SIZE, value).apply()
+
+    var opacityPercent: Int
+        get() = prefs.getInt(KEY_OPACITY, 75)
+        set(value) = prefs.edit().putInt(KEY_OPACITY, value).apply()
+
+    companion object {
+        private const val PREF_NAME = "livesub_settings"
+        private const val KEY_API_KEY = "api_key"
+        private const val KEY_BASE_URL = "base_url"
+        private const val KEY_MODEL = "model"
+        private const val KEY_PROMPT = "prompt"
+        private const val KEY_USE_MIC = "use_mic"
+        private const val KEY_BILINGUAL = "bilingual"
+        private const val KEY_FONT_SIZE = "font_size"
+        private const val KEY_OPACITY = "opacity"
+
+        const val DEFAULT_BASE_URL = "https://api.deepseek.com"
+        const val DEFAULT_MODEL = "deepseek-chat"
+        const val DEFAULT_PROMPT = "你是实时直播字幕翻译。将输入的口语直接翻译为自然简洁的简体中文。仅输出译文，不要解释、不要加引号、不要重复上下文。"
+    }
+}
