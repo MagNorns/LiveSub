@@ -75,9 +75,9 @@ class LocalSpeechRecognizer(
             recognizer = OfflineRecognizer(assetManager = null, config = config)
             Log.i(TAG, "本地模型初始化成功: ${spec.name} (threads=$threads)")
             Result.success(Unit)
-        } catch (e: Exception) {
-            Log.e(TAG, "初始化本地模型失败: ${e.message}", e)
-            Result.failure(e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "初始化本地模型失败: ${t.message}", t)
+            Result.failure(RuntimeException(t.message ?: t.javaClass.simpleName, t))
         }
     }
 

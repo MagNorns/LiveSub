@@ -39,8 +39,8 @@ class AudioChunker(
         private const val BYTES_PER_SAMPLE = 2
         private const val FRAME_BYTES = (SAMPLE_RATE * FRAME_MS / 1000) * BYTES_PER_SAMPLE
 
-        // RMS 有效人声判定阈值
-        private const val VOICE_RMS_THRESHOLD = 450.0
+        // RMS 有效人声判定阈值（适配低音量内录与远场人声）
+        private const val VOICE_RMS_THRESHOLD = 250.0
 
         // 断句判定常数
         private const val MIN_CHUNK_DURATION_MS = 800L

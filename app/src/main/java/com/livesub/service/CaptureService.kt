@@ -220,25 +220,32 @@ class CaptureService : Service() {
 
         pipelineJob = serviceScope.launch(Dispatchers.IO) {
             if (isLocalMode) {
+                overlay.updateStatus("正在加载本地模型...")
                 val initRes = localRecognizer?.init()
                 if (initRes != null && initRes.isFailure) {
                     overlay.showError("本地模型加载失败: ${initRes.exceptionOrNull()?.message}")
                     return@launch
                 }
+                overlay.updateStatus("本地模型就绪，聆听中...")
             }
 
             for (wavBytes in chunker.chunkChannel) {
                 if (chunker.isPaused) continue
 
-                val result: Result<SubtitleResult?> = if (isLocalMode) {
-                    processLocally(wavBytes)
-                } else {
-                    val client = aiClient ?: continue
-                    client.processAudioChunk(
-                        wavBytes = wavBytes,
-                        previousOriginal = lastOriginalText,
-                        previousTranslated = lastTranslatedText
-                    )
+                overlay.updateStatus(if (isLocalMode) "本地识别中..." else "云端识别翻译中...")
+                val result: Result<SubtitleResult?> = try {
+                    if (isLocalMode) {
+                        processLocally(wavBytes, overlay)
+                    } else {
+                        val client = aiClient ?: continue
+                        client.processAudioChunk(
+                            wavBytes = wavBytes,
+                            previousOriginal = lastOriginalText,
+                            previousTranslated = lastTranslatedText
+                        )
+                    }
+                } catch (t: Throwable) {
+                    Result.failure(RuntimeException(t.message ?: t.javaClass.simpleName, t))
                 }
 
                 val subtitle = result.getOrElse { err ->
@@ -268,17 +275,23 @@ class CaptureService : Service() {
         }
     }
 
-    private suspend fun processLocally(wavBytes: ByteArray): Result<SubtitleResult?> {
+    private suspend fun processLocally(
+        wavBytes: ByteArray,
+        overlay: FloatingOverlayManager
+    ): Result<SubtitleResult?> {
         val recognizer = localRecognizer ?: return Result.failure(IllegalStateException("本地识别引擎未就绪"))
         val asrRes = recognizer.transcribeWav(wavBytes)
         val original = asrRes.getOrElse { return Result.failure(it) }.trim()
         if (original.isBlank()) return Result.success(null)
 
         val translatedRes = if (hybridCloudClient != null) {
+            overlay.updateStatus("云端润色中...")
             hybridCloudClient!!.translateTextOnly(original, lastOriginalText, lastTranslatedText)
         } else {
             val translator = localTranslator ?: return Result.success(SubtitleResult(original, original))
-            translator.translate(original, targetLangCode)
+            translator.translate(original, targetLangCode) { status ->
+                overlay.updateStatus(status)
+            }
         }
 
         val translated = translatedRes.getOrElse { return Result.failure(it) }.trim()

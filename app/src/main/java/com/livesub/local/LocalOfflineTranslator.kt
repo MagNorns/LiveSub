@@ -9,6 +9,7 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -27,7 +28,11 @@ class LocalOfflineTranslator {
     private val translators = ConcurrentHashMap<String, Translator>()
     private val readyPairs = ConcurrentHashMap.newKeySet<String>()
 
-    suspend fun translate(text: String, targetLangCode: String): Result<String> {
+    suspend fun translate(
+        text: String,
+        targetLangCode: String,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<String> {
         val cleaned = text.trim()
         if (cleaned.isBlank()) return Result.success("")
 
@@ -36,7 +41,9 @@ class LocalOfflineTranslator {
                 ?: TranslateLanguage.ENGLISH
 
             val detectedTag = try {
-                languageIdentifier.identifyLanguage(cleaned).awaitResult()
+                withTimeout(3000L) {
+                    languageIdentifier.identifyLanguage(cleaned).awaitResult()
+                }
             } catch (_: Exception) {
                 "und"
             }
@@ -59,16 +66,26 @@ class LocalOfflineTranslator {
             }
 
             if (!readyPairs.contains(pairKey)) {
+                onStatus?.invoke("首次下载离线翻译包(~30MB)...")
                 val conditions = DownloadConditions.Builder().build()
-                translator.downloadModelIfNeeded(conditions).awaitResult()
-                readyPairs.add(pairKey)
+                try {
+                    withTimeout(18000L) {
+                        translator.downloadModelIfNeeded(conditions).awaitResult()
+                    }
+                    readyPairs.add(pairKey)
+                } catch (e: Exception) {
+                    Log.w(TAG, "ML Kit 离线翻译包下载超时/失败，回退显示原文: ${e.message}")
+                    return Result.success(cleaned)
+                }
             }
 
-            val translated = translator.translate(cleaned).awaitResult().trim()
+            val translated = withTimeout(5000L) {
+                translator.translate(cleaned).awaitResult().trim()
+            }
             Result.success(translated.ifBlank { cleaned })
-        } catch (e: Exception) {
-            Log.e(TAG, "本地离线翻译异常: ${e.message}", e)
-            Result.failure(e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "本地离线翻译异常: ${t.message}", t)
+            Result.success(cleaned)
         }
     }
 

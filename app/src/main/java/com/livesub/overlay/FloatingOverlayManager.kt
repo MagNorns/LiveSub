@@ -319,6 +319,15 @@ class FloatingOverlayManager(
         }
     }
 
+    fun updateStatus(statusText: String) {
+        val b = binding ?: return
+        mainHandler.post {
+            if (!isPaused) {
+                b.tvStatus.text = statusText
+            }
+        }
+    }
+
     fun showError(errorMessage: String) {
         val b = binding ?: return
         mainHandler.post {
