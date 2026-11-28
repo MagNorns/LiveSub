@@ -1,0 +1,21 @@
+{
+  "latest_version_code": 4,
+  "latest_version_name": "4.0.0",
+  "update_url": "https://github.com/MagNorns/LiveSub/releases",
+  "update_note_zh": "全新极简黑白视觉与全球多语种离线翻译",
+  "update_note_en": "New monochrome UI & global offline translation",
+  "sponsor": {
+    "enabled": false,
+    "badge_zh": "推荐",
+    "badge_en": "Recommended",
+    "title_zh": "",
+    "title_en": "",
+    "subtitle_zh": "",
+    "subtitle_en": "",
+    "url": ""
+  },
+  "telemetry": {
+    "enabled": false,
+    "endpoint": ""
+  }
+}

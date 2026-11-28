@@ -36,6 +36,8 @@ import com.livesub.net.AiTranslationClient
 import com.livesub.net.ApiProvider
 import com.livesub.service.CaptureService
 import com.livesub.util.PreferencesHelper
+import com.livesub.util.RemoteAppConfig
+import com.livesub.util.RemoteConfigManager
 import com.livesub.util.TargetLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +54,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: PreferencesHelper
     private lateinit var localModelManager: LocalModelManager
     private lateinit var historyDb: HistoryDatabaseHelper
+    private lateinit var remoteConfigManager: RemoteConfigManager
+    private var cachedRemoteConfig: RemoteAppConfig? = null
     private val uiScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private var isUpdatingProviderUi = false
@@ -94,11 +98,13 @@ class MainActivity : AppCompatActivity() {
         prefs = PreferencesHelper(this)
         localModelManager = LocalModelManager(this)
         historyDb = HistoryDatabaseHelper(this)
+        remoteConfigManager = RemoteConfigManager(this)
 
         setupNotesList()
         initViews()
         bindEvents()
         applyLanguage()
+        checkRemoteConfigAndUpdates()
     }
 
     override fun onResume() {
@@ -202,10 +208,11 @@ class MainActivity : AppCompatActivity() {
         binding.tvFontSizeLabel.text = if (en) "Font Size" else "字幕字号"
         binding.tvOpacityLabel.text = if (en) "Background Opacity" else "背景不透明度"
         binding.tvOpenSourceNote.text = if (en) {
-            "100% Open Source · No Backend Server · Local Storage Only"
+            "100% Open Source · Keys & Notes Stored Locally"
         } else {
-            "完全开源 · 无后端服务器 · 数据仅存本地"
+            "完全开源 · 密钥与双语笔记仅存本地"
         }
+        renderRemoteCards()
 
         // 引擎页
         binding.tvEnginesTitle.text = if (en) "Speech & Translation Engines" else "语音与翻译引擎"
@@ -688,6 +695,55 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnDevGithub.setOnClickListener {
             openExternalUrl("https://github.com/MagNorns/LiveSub")
+        }
+    }
+
+    private fun checkRemoteConfigAndUpdates() {
+        uiScope.launch {
+            val config = remoteConfigManager.fetchConfig() ?: return@launch
+            cachedRemoteConfig = config
+            renderRemoteCards()
+        }
+    }
+
+    private fun renderRemoteCards() {
+        val config = cachedRemoteConfig ?: return
+        val en = prefs.isEnglishUi
+
+        // 1. 新版本自动检测提示横幅
+        if (config.latestVersionCode > RemoteConfigManager.CURRENT_VERSION_CODE) {
+            binding.cardUpdateBanner.visibility = View.VISIBLE
+            binding.tvUpdateTitle.text = if (en) {
+                "New Version v${config.latestVersionName} Available"
+            } else {
+                "发现新版本 v${config.latestVersionName}"
+            }
+            val note = if (en) config.updateNoteEn.ifBlank { config.updateNoteZh } else config.updateNoteZh
+            binding.tvUpdateNote.text = note
+            binding.tvUpdateNote.visibility = if (note.isBlank()) View.GONE else View.VISIBLE
+            binding.tvUpdateAction.text = if (en) "Update ›" else "更新 ›"
+            binding.cardUpdateBanner.setOnClickListener {
+                openExternalUrl(config.updateUrl)
+            }
+        } else {
+            binding.cardUpdateBanner.visibility = View.GONE
+        }
+
+        // 2. 云控原生推荐位卡片（默认 enabled=false 完全隐藏）
+        val sp = config.sponsor
+        val spTitle = if (en) sp.titleEn.ifBlank { sp.titleZh } else sp.titleZh
+        val spSub = if (en) sp.subtitleEn.ifBlank { sp.subtitleZh } else sp.subtitleZh
+        if (sp.enabled && spTitle.isNotBlank() && sp.url.isNotBlank()) {
+            binding.cardRemoteSponsor.visibility = View.VISIBLE
+            binding.tvSponsorBadge.text = if (en) sp.badgeEn else sp.badgeZh
+            binding.tvSponsorTitle.text = spTitle
+            binding.tvSponsorSub.text = spSub
+            binding.tvSponsorSub.visibility = if (spSub.isBlank()) View.GONE else View.VISIBLE
+            binding.cardRemoteSponsor.setOnClickListener {
+                openExternalUrl(sp.url)
+            }
+        } else {
+            binding.cardRemoteSponsor.visibility = View.GONE
         }
     }
 
