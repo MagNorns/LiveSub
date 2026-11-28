@@ -55,6 +55,7 @@ class RemoteConfigManager(private val context: Context) {
 
         private val CONFIG_URLS = listOf(
             "https://cdn.jsdelivr.net/gh/MagNorns/LiveSub@main/remote_config.json",
+            "https://fastly.jsdelivr.net/gh/MagNorns/LiveSub@main/remote_config.json",
             "https://raw.githubusercontent.com/MagNorns/LiveSub/main/remote_config.json"
         )
         private const val PREF_REMOTE = "livesub_remote_meta"
@@ -96,56 +97,78 @@ class RemoteConfigManager(private val context: Context) {
     }
 
     /**
-     * 应用内直接下载新版 APK 并返回本地文件，无需跳出浏览器
+     * 应用内直接下载新版 APK 并返回本地文件，无需跳出浏览器（自带国内加速镜像多路兜底）
      */
     suspend fun downloadUpdateApk(
         apkUrl: String,
         onProgress: (Int) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
-        try {
-            val dir = File(context.cacheDir, "updates").apply {
-                if (!exists()) mkdirs()
-            }
-            val destFile = File(dir, "LiveSub-update.apk")
-            val tmpFile = File(dir, "LiveSub-update.apk.tmp")
+        val dir = File(context.cacheDir, "updates").apply {
+            if (!exists()) mkdirs()
+        }
+        val destFile = File(dir, "LiveSub-update.apk")
+        val tmpFile = File(dir, "LiveSub-update.apk.tmp")
 
-            val req = Request.Builder()
-                .url(apkUrl)
-                .header("User-Agent", "LiveSub/$CURRENT_VERSION_NAME")
-                .build()
+        val candidates = if (apkUrl.startsWith("https://github.com/")) {
+            listOf(
+                apkUrl,
+                "https://ghfast.top/$apkUrl",
+                "https://gh-proxy.com/$apkUrl"
+            )
+        } else {
+            listOf(apkUrl)
+        }
 
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext Result.failure(IOException("HTTP ${resp.code}"))
-                }
-                val body = resp.body ?: return@withContext Result.failure(IOException("Empty body"))
-                val total = body.contentLength()
-                body.byteStream().use { input ->
-                    tmpFile.outputStream().use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        var read: Int
-                        var sum = 0L
-                        var lastNotify = 0L
-                        while (input.read(buf).also { read = it } != -1) {
-                            output.write(buf, 0, read)
-                            sum += read
-                            val now = System.currentTimeMillis()
-                            if (total > 0 && now - lastNotify >= 120L) {
-                                lastNotify = now
-                                onProgress(((sum * 100) / total).toInt().coerceIn(0, 100))
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            try {
+                if (tmpFile.exists()) tmpFile.delete()
+                val req = Request.Builder()
+                    .url(candidate)
+                    .header("User-Agent", "LiveSub/$CURRENT_VERSION_NAME")
+                    .build()
+
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IOException("HTTP ${resp.code}")
+                    }
+                    val body = resp.body ?: throw IOException("Empty body")
+                    val total = body.contentLength()
+                    body.byteStream().use { input ->
+                        tmpFile.outputStream().use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            var read: Int
+                            var sum = 0L
+                            var lastNotify = 0L
+                            while (input.read(buf).also { read = it } != -1) {
+                                output.write(buf, 0, read)
+                                sum += read
+                                val now = System.currentTimeMillis()
+                                if (total > 0 && now - lastNotify >= 120L) {
+                                    lastNotify = now
+                                    onProgress(((sum * 100) / total).toInt().coerceIn(0, 100))
+                                }
                             }
                         }
                     }
                 }
+
+                // 校验文件大于 1MB，防止代理节点返回 HTML 错误页导致安装包损坏
+                if (!tmpFile.exists() || tmpFile.length() < 1024L * 1024L) {
+                    throw IOException("Invalid APK file size")
+                }
+
+                if (destFile.exists()) destFile.delete()
+                tmpFile.renameTo(destFile)
+                onProgress(100)
+                return@withContext Result.success(destFile)
+            } catch (e: Exception) {
+                Log.w(TAG, "更新通道尝试失败 ($candidate): ${e.message}")
+                lastError = e
             }
-            if (destFile.exists()) destFile.delete()
-            tmpFile.renameTo(destFile)
-            onProgress(100)
-            Result.success(destFile)
-        } catch (e: Exception) {
-            Log.e(TAG, "下载更新 APK 失败: ${e.message}", e)
-            Result.failure(e)
         }
+
+        Result.failure(lastError ?: IOException("All update mirrors failed"))
     }
 
     /**

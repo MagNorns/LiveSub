@@ -1,8 +1,8 @@
 {
   "latest_version_code": 6,
   "latest_version_name": "5.0.1",
-  "apk_url": "",
-  "update_url": "https://github.com/MagNorns/LiveSub/releases",
+  "apk_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk",
+  "update_url": "https://github.com/MagNorns/LiveSub/releases/latest",
   "update_note_zh": "修复国行小米/华为等机型卡离线翻译包下载问题，开播零等待秒出译文",
   "update_note_en": "Fix offline translation pack hang on China ROMs with zero-wait instant fallback",
   "sponsor": {
