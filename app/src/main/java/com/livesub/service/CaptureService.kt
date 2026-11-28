@@ -20,7 +20,8 @@ import androidx.core.app.NotificationCompat
 import com.livesub.MainActivity
 import com.livesub.R
 import com.livesub.audio.AudioChunker
-import com.livesub.net.DeepSeekClient
+import com.livesub.history.HistoryDatabaseHelper
+import com.livesub.net.AiTranslationClient
 import com.livesub.overlay.FloatingOverlayManager
 import com.livesub.util.PreferencesHelper
 import kotlinx.coroutines.CoroutineScope
@@ -31,11 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 录音与实时字幕前台服务
- * 严格按照 Android 14+ 规范：
- * 1. 启动时先 startForeground，再获取 MediaProjection
- * 2. 注册 MediaProjection.Callback，防僵尸浮窗
- * 3. 异步并发管道：ASR -> Chat Completions -> 浮窗更新
+ * 录音、多模型翻译、双语笔记保存与悬浮窗前台服务
  */
 class CaptureService : Service() {
 
@@ -58,7 +55,9 @@ class CaptureService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var audioChunker: AudioChunker? = null
     private var overlayManager: FloatingOverlayManager? = null
-    private var deepSeekClient: DeepSeekClient? = null
+    private var aiClient: AiTranslationClient? = null
+    private var historyDb: HistoryDatabaseHelper? = null
+    private var currentSessionId: Long = -1L
     private var pipelineJob: Job? = null
 
     private var lastOriginalText: String? = null
@@ -69,6 +68,7 @@ class CaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        historyDb = HistoryDatabaseHelper(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,7 +80,7 @@ class CaptureService : Service() {
         val prefs = PreferencesHelper(this)
         val useMic = prefs.useMic
 
-        // 步骤 1：严格先调用 startForeground（Android 14+ 强制顺序防崩溃）
+        // 步骤 1：严格先调用 startForeground
         val notification = buildNotification()
         val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if (useMic) {
@@ -128,12 +128,10 @@ class CaptureService : Service() {
                     val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     mediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
 
-                    // 注册 Callback 监听投射状态
                     mediaProjection?.registerCallback(object : MediaProjection.Callback() {
                         override fun onStop() {
                             super.onStop()
                             Log.i(TAG, "MediaProjection 停止")
-                            // 切屏导致内录中断时不强杀浮窗，在浮窗上给出明确引导
                             serviceScope.launch(Dispatchers.Main) {
                                 overlayManager?.showError("内录已断开（请在弹窗选【整个屏幕】或改用麦克风）")
                             }
@@ -142,28 +140,32 @@ class CaptureService : Service() {
                 } catch (e: Exception) {
                     Log.e(TAG, "getMediaProjection 异常: ${e.message}", e)
                 }
-            } else {
-                Log.e(TAG, "未能获取有效的 MediaProjection 授权数据")
             }
         }
 
-        // 初始化悬浮窗
+        // 创建本次双语历史笔记会话
         try {
-            overlayManager = FloatingOverlayManager(this) {
-                stopCaptureService()
-            }
+            currentSessionId = historyDb?.createSession(prefs.selectedProvider.displayName) ?: -1L
+        } catch (e: Exception) {
+            Log.e(TAG, "创建历史会话失败: ${e.message}", e)
+        }
+
+        // 初始化升级版悬浮窗（支持滚动历史、左下角缩放、右下角暂停/继续、右上角关闭）
+        try {
+            overlayManager = FloatingOverlayManager(
+                context = this,
+                onCloseClicked = { stopCaptureService() },
+                onPauseToggled = { paused ->
+                    audioChunker?.isPaused = paused
+                }
+            )
             overlayManager?.show(prefs.fontSizeSp, prefs.opacityPercent)
         } catch (e: Exception) {
             Log.e(TAG, "初始化悬浮窗异常: ${e.message}", e)
         }
 
-        // 初始化 API 客户端
-        deepSeekClient = DeepSeekClient(
-            apiKey = prefs.apiKey,
-            baseUrl = prefs.baseUrl,
-            model = prefs.model,
-            systemPrompt = prefs.systemPrompt
-        )
+        // 初始化多厂商 AI 客户端
+        aiClient = AiTranslationClient.fromPreferences(prefs)
 
         // 初始化音频采集与断句器
         try {
@@ -177,7 +179,6 @@ class CaptureService : Service() {
             overlayManager?.showError("音频采集失败: ${e.message}")
         }
 
-        // 启动异步并发处理管道
         startPipeline(prefs.bilingual)
 
         return START_NOT_STICKY
@@ -185,44 +186,42 @@ class CaptureService : Service() {
 
     private fun startPipeline(isBilingual: Boolean) {
         val chunker = audioChunker ?: return
-        val client = deepSeekClient ?: return
+        val client = aiClient ?: return
         val overlay = overlayManager ?: return
 
         pipelineJob = serviceScope.launch(Dispatchers.IO) {
             for (wavBytes in chunker.chunkChannel) {
-                // 第一步：语音转文字 (DeepSeek Tool ASR API)
-                val asrResult = client.transcribeAudio(wavBytes)
-                val originalText = asrResult.getOrElse { err ->
-                    val errMsg = err.message ?: "ASR 异常"
-                    overlay.showError(errMsg)
-                    null
-                }
+                if (chunker.isPaused) continue
 
-                if (originalText.isNullOrBlank()) {
-                    continue
-                }
-
-                // 第二步：口语翻译 (DeepSeek Chat Completions API)
-                val translateResult = client.translateText(
-                    currentText = originalText,
+                val result = client.processAudioChunk(
+                    wavBytes = wavBytes,
                     previousOriginal = lastOriginalText,
                     previousTranslated = lastTranslatedText
                 )
 
-                val translatedText = translateResult.getOrElse { err ->
-                    val errMsg = err.message ?: "翻译异常"
-                    overlay.showError(errMsg)
+                val subtitle = result.getOrElse { err ->
+                    overlay.showError(err.message ?: "请求异常")
                     null
-                }
+                } ?: continue
 
-                if (!translatedText.isNullOrBlank()) {
+                if (subtitle.translated.isNotBlank()) {
                     overlay.updateSubtitle(
-                        currentText = translatedText,
+                        currentText = subtitle.translated,
                         isBilingual = isBilingual,
-                        originalText = originalText
+                        originalText = subtitle.original
                     )
-                    lastOriginalText = originalText
-                    lastTranslatedText = translatedText
+
+                    // 实时持久化双语记录到本地笔记库
+                    try {
+                        if (currentSessionId > 0L) {
+                            historyDb?.addEntry(currentSessionId, subtitle.original, subtitle.translated)
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "写入历史笔记失败: ${e.message}")
+                    }
+
+                    lastOriginalText = subtitle.original
+                    lastTranslatedText = subtitle.translated
                 }
             }
         }
@@ -238,6 +237,11 @@ class CaptureService : Service() {
 
         overlayManager?.hide()
         overlayManager = null
+
+        try {
+            historyDb?.deleteEmptySessions()
+        } catch (_: Exception) {
+        }
 
         try {
             mediaProjection?.stop()

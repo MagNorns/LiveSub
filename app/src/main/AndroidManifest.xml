@@ -36,6 +36,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".history.HistoryListActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".history.HistoryDetailActivity"
+            android:exported="false" />
+
         <!-- 捕获与翻译前台服务，明确指定 foregroundServiceType -->
         <service
             android:name=".service.CaptureService"

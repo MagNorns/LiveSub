@@ -15,6 +15,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import com.livesub.databinding.ActivityMainBinding
+import com.livesub.history.HistoryListActivity
+import com.livesub.net.ApiProvider
 import com.livesub.service.CaptureService
 import com.livesub.util.PreferencesHelper
 
@@ -22,8 +24,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: PreferencesHelper
+    private var isUpdatingProviderUi = false
 
-    // 屏幕录制 / 单应用投射授权 Launcher (Android 14+ 原生选择单个应用或整屏)
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -34,10 +36,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 基础运行时权限申请 Launcher (录音 + Android 13 通知)
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
+    ) { _ ->
         val recordAudioGranted = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.RECORD_AUDIO
@@ -46,7 +47,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "必须授予麦克风/录音权限才能捕获音频", Toast.LENGTH_LONG).show()
             return@registerForActivityResult
         }
-        // 权限通过后继续下一步启动
         proceedWithStartup()
     }
 
@@ -67,9 +67,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
-        binding.etApiKey.setText(prefs.apiKey)
-        binding.etBaseUrl.setText(prefs.baseUrl)
-        binding.etModel.setText(prefs.model)
+        selectProviderChip(prefs.selectedProvider)
+        refreshProviderFields(prefs.selectedProvider)
         binding.etPrompt.setText(prefs.systemPrompt)
 
         if (prefs.useMic) {
@@ -91,12 +90,63 @@ class MainActivity : AppCompatActivity() {
         binding.tvOpacityValue.text = "${prefs.opacityPercent} %"
     }
 
+    private fun selectProviderChip(provider: ApiProvider) {
+        val chipId = when (provider) {
+            ApiProvider.DEEPSEEK -> R.id.chipDeepSeek
+            ApiProvider.OPENAI -> R.id.chipOpenAi
+            ApiProvider.GEMINI -> R.id.chipGemini
+            ApiProvider.CLAUDE -> R.id.chipClaude
+            ApiProvider.CUSTOM -> R.id.chipCustom
+        }
+        binding.chipGroupProvider.check(chipId)
+    }
+
+    private fun refreshProviderFields(provider: ApiProvider) {
+        isUpdatingProviderUi = true
+        binding.tvProviderHint.text = provider.description
+        binding.tilApiKey.hint = "${provider.displayName} API Key"
+        binding.etApiKey.setText(prefs.getApiKey(provider))
+        binding.etBaseUrl.setText(prefs.getBaseUrl(provider))
+        binding.etModel.setText(prefs.getModel(provider))
+        isUpdatingProviderUi = false
+    }
+
     private fun bindEvents() {
-        // 保存配置监听
-        binding.etApiKey.doAfterTextChanged { prefs.apiKey = it?.toString() ?: "" }
-        binding.etBaseUrl.doAfterTextChanged { prefs.baseUrl = it?.toString() ?: "" }
-        binding.etModel.doAfterTextChanged { prefs.model = it?.toString() ?: "" }
-        binding.etPrompt.doAfterTextChanged { prefs.systemPrompt = it?.toString() ?: "" }
+        // 打开历史笔记页
+        binding.btnHistory.setOnClickListener {
+            startActivity(Intent(this, HistoryListActivity::class.java))
+        }
+
+        // 切换模型厂商
+        binding.chipGroupProvider.setOnCheckedStateChangeListener { _, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val provider = when (checkedId) {
+                R.id.chipDeepSeek -> ApiProvider.DEEPSEEK
+                R.id.chipOpenAi -> ApiProvider.OPENAI
+                R.id.chipGemini -> ApiProvider.GEMINI
+                R.id.chipClaude -> ApiProvider.CLAUDE
+                R.id.chipCustom -> ApiProvider.CUSTOM
+                else -> ApiProvider.DEEPSEEK
+            }
+            if (prefs.selectedProvider != provider) {
+                prefs.selectedProvider = provider
+                refreshProviderFields(provider)
+            }
+        }
+
+        // 各厂商独立保存配置
+        binding.etApiKey.doAfterTextChanged {
+            if (!isUpdatingProviderUi) prefs.apiKey = it?.toString() ?: ""
+        }
+        binding.etBaseUrl.doAfterTextChanged {
+            if (!isUpdatingProviderUi) prefs.baseUrl = it?.toString() ?: ""
+        }
+        binding.etModel.doAfterTextChanged {
+            if (!isUpdatingProviderUi) prefs.model = it?.toString() ?: ""
+        }
+        binding.etPrompt.doAfterTextChanged {
+            prefs.systemPrompt = it?.toString() ?: ""
+        }
 
         binding.rgAudioSource.setOnCheckedChangeListener { _, checkedId ->
             prefs.useMic = (checkedId == R.id.rbMicAudio)
@@ -118,7 +168,6 @@ class MainActivity : AppCompatActivity() {
             binding.tvOpacityValue.text = "$opacity %"
         }
 
-        // 主启停按钮
         binding.btnToggleService.setOnClickListener {
             if (CaptureService.isRunning) {
                 stopCaptureService()
@@ -139,13 +188,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startWorkflow() {
+        val provider = prefs.selectedProvider
         if (prefs.apiKey.isBlank()) {
-            Toast.makeText(this, "请先填写 DeepSeek API Key", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "请先填写 ${provider.displayName} API Key", Toast.LENGTH_SHORT).show()
             binding.etApiKey.requestFocus()
             return
         }
 
-        // 1. 检查悬浮窗权限 (SYSTEM_ALERT_WINDOW)
+        if (provider == ApiProvider.CLAUDE &&
+            prefs.getApiKey(ApiProvider.DEEPSEEK).isBlank() &&
+            prefs.getApiKey(ApiProvider.OPENAI).isBlank()
+        ) {
+            Toast.makeText(
+                this,
+                "Claude 需借用 DeepSeek 或 ChatGPT 的 Key 进行语音识别，请先切换填写其中一个",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        // 1. 检查悬浮窗权限
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "请授予悬浮窗权限以展示实时字幕", Toast.LENGTH_LONG).show()
             val intent = Intent(
@@ -180,11 +242,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun proceedWithStartup() {
         if (prefs.useMic) {
-            // 麦克风模式直接启动前台服务
             startCaptureService(0, null)
         } else {
-            // 系统内录模式：调用无参 createScreenCaptureIntent() 保留 Android 14+ 原生选择
-            Toast.makeText(this, "重要：请在随后的弹窗中选择【整个屏幕】", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "提示：请在弹窗中选择【整个屏幕】或目标直播应用", Toast.LENGTH_LONG).show()
             val mediaProjectionManager =
                 getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projectionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())

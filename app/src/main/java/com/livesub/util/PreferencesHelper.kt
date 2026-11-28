@@ -2,23 +2,71 @@ package com.livesub.util
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.livesub.net.ApiProvider
 
 class PreferencesHelper(context: Context) {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
+    var selectedProvider: ApiProvider
+        get() = ApiProvider.fromName(prefs.getString(KEY_PROVIDER, ApiProvider.DEEPSEEK.name))
+        set(value) = prefs.edit().putString(KEY_PROVIDER, value.name).apply()
+
+    fun getApiKey(provider: ApiProvider): String {
+        val scoped = prefs.getString("${KEY_API_KEY}_${provider.name}", null)
+        if (scoped != null) return scoped
+        // 兼容旧版本 DeepSeek 配置，避免升级后重填
+        if (provider == ApiProvider.DEEPSEEK) {
+            return prefs.getString(KEY_API_KEY, "") ?: ""
+        }
+        return ""
+    }
+
+    fun setApiKey(provider: ApiProvider, value: String) {
+        prefs.edit().putString("${KEY_API_KEY}_${provider.name}", value.trim()).apply()
+    }
+
+    fun getBaseUrl(provider: ApiProvider): String {
+        val scoped = prefs.getString("${KEY_BASE_URL}_${provider.name}", null)
+        if (!scoped.isNullOrBlank()) return scoped
+        if (provider == ApiProvider.DEEPSEEK) {
+            val legacy = prefs.getString(KEY_BASE_URL, null)
+            if (!legacy.isNullOrBlank()) return legacy
+        }
+        return provider.defaultBaseUrl
+    }
+
+    fun setBaseUrl(provider: ApiProvider, value: String) {
+        prefs.edit().putString("${KEY_BASE_URL}_${provider.name}", value.trim()).apply()
+    }
+
+    fun getModel(provider: ApiProvider): String {
+        val scoped = prefs.getString("${KEY_MODEL}_${provider.name}", null)
+        if (!scoped.isNullOrBlank()) return scoped
+        if (provider == ApiProvider.DEEPSEEK) {
+            val legacy = prefs.getString(KEY_MODEL, null)
+            if (!legacy.isNullOrBlank()) return legacy
+        }
+        return provider.defaultModel
+    }
+
+    fun setModel(provider: ApiProvider, value: String) {
+        prefs.edit().putString("${KEY_MODEL}_${provider.name}", value.trim()).apply()
+    }
+
+    // 快捷访问当前选中厂商的配置
     var apiKey: String
-        get() = prefs.getString(KEY_API_KEY, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_API_KEY, value.trim()).apply()
+        get() = getApiKey(selectedProvider)
+        set(value) = setApiKey(selectedProvider, value)
 
     var baseUrl: String
-        get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
-        set(value) = prefs.edit().putString(KEY_BASE_URL, value.trim()).apply()
+        get() = getBaseUrl(selectedProvider)
+        set(value) = setBaseUrl(selectedProvider, value)
 
     var model: String
-        get() = prefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
-        set(value) = prefs.edit().putString(KEY_MODEL, value.trim()).apply()
+        get() = getModel(selectedProvider)
+        set(value) = setModel(selectedProvider, value)
 
     var systemPrompt: String
         get() = prefs.getString(KEY_PROMPT, DEFAULT_PROMPT) ?: DEFAULT_PROMPT
@@ -40,8 +88,17 @@ class PreferencesHelper(context: Context) {
         get() = prefs.getInt(KEY_OPACITY, 75)
         set(value) = prefs.edit().putInt(KEY_OPACITY, value).apply()
 
+    var overlayWidthDp: Int
+        get() = prefs.getInt(KEY_OVERLAY_WIDTH_DP, 320)
+        set(value) = prefs.edit().putInt(KEY_OVERLAY_WIDTH_DP, value).apply()
+
+    var overlayHeightDp: Int
+        get() = prefs.getInt(KEY_OVERLAY_HEIGHT_DP, 200)
+        set(value) = prefs.edit().putInt(KEY_OVERLAY_HEIGHT_DP, value).apply()
+
     companion object {
         private const val PREF_NAME = "livesub_settings"
+        private const val KEY_PROVIDER = "selected_provider"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_MODEL = "model"
@@ -50,9 +107,9 @@ class PreferencesHelper(context: Context) {
         private const val KEY_BILINGUAL = "bilingual"
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_OPACITY = "opacity"
+        private const val KEY_OVERLAY_WIDTH_DP = "overlay_width_dp"
+        private const val KEY_OVERLAY_HEIGHT_DP = "overlay_height_dp"
 
-        const val DEFAULT_BASE_URL = "https://api.deepseek.com"
-        const val DEFAULT_MODEL = "deepseek-chat"
         const val DEFAULT_PROMPT = "你是实时直播字幕翻译。将输入的口语直接翻译为自然简洁的简体中文。仅输出译文，不要解释、不要加引号、不要重复上下文。"
     }
 }

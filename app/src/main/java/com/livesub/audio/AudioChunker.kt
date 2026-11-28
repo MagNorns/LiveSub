@@ -59,6 +59,8 @@ class AudioChunker(
     private var recordingJob: Job? = null
     @Volatile
     private var isRecording = false
+    @Volatile
+    var isPaused = false
 
     @SuppressLint("MissingPermission")
     fun start(scope: CoroutineScope) {
@@ -147,6 +149,17 @@ class AudioChunker(
             }
 
             if (bytesRead < FRAME_BYTES) continue
+
+            // 若用户点击了暂停按钮，持续消耗底层音频缓冲但不累计切片、不发 API 请求
+            if (isPaused) {
+                if (currentChunkDurationMs > 0L) {
+                    chunkStream.reset()
+                    hasVoiceInCurrentChunk = false
+                    currentChunkDurationMs = 0L
+                    consecutiveSilenceMs = 0L
+                }
+                continue
+            }
 
             // 计算当前 100ms 帧的 RMS 音量
             val rms = calculateRms(readBuffer, bytesRead)
