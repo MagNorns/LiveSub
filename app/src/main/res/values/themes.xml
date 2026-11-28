@@ -5,7 +5,7 @@
         <item name="colorPrimaryContainer">@color/brand_container</item>
         <item name="colorOnPrimaryContainer">@color/brand_primary_dark</item>
         <item name="colorSecondary">@color/brand_accent</item>
-        <item name="colorSecondaryContainer">@color/brand_container</color>
+        <item name="colorSecondaryContainer">@color/brand_container</item>
         <item name="colorOnSecondaryContainer">@color/brand_primary</item>
         <item name="android:colorBackground">@color/bg_surface</item>
         <item name="colorSurface">@color/bg_card</item>
