@@ -4,19 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 极简纯白圆角字幕气泡 -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M35,30 L73,30 C80.2,30 86,35.8 86,43 L86,61 C86,68.2 80.2,74 73,74 L35,74 C27.8,74 22,68.2 22,61 L22,43 C22,35.8 27.8,30 35,30 Z" />
-    <!-- 极简气泡小角 -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M36,72 L46,72 L36,81 Z" />
-    <!-- 双色极简字幕语义条（曜石黑主条 + 银灰辅条） -->
-    <path
-        android:fillColor="#09090B"
-        android:pathData="M36.25,43 L71.75,43 C73.54,43 75,44.46 75,46.25 C75,48.04 73.54,49.5 71.75,49.5 L36.25,49.5 C34.46,49.5 33,48.04 33,46.25 C33,44.46 34.46,43 36.25,43 Z" />
-    <path
-        android:fillColor="#A1A1AA"
-        android:pathData="M36.25,55 L54.75,55 C56.54,55 58,56.46 58,58.25 C58,60.04 56.54,61.5 54.75,61.5 L36.25,61.5 C34.46,61.5 33,60.04 33,58.25 C33,56.46 34.46,55 36.25,55 Z" />
+    <!-- 适配 Android Adaptive Icon 72dp 安全可视区，缩放至 0.72x 留出高级呼吸感黑边 -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateY="-1">
+        <!-- 极简纯白圆角字幕气泡 -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M35,30 L73,30 C80.2,30 86,35.8 86,43 L86,61 C86,68.2 80.2,74 73,74 L35,74 C27.8,74 22,68.2 22,61 L22,43 C22,35.8 27.8,30 35,30 Z" />
+        <!-- 极简气泡小角 -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M36,72 L46,72 L36,81 Z" />
+        <!-- 双色极简字幕语义条（曜石黑主条 + 银灰辅条） -->
+        <path
+            android:fillColor="#09090B"
+            android:pathData="M36.25,43 L71.75,43 C73.54,43 75,44.46 75,46.25 C75,48.04 73.54,49.5 71.75,49.5 L36.25,49.5 C34.46,49.5 33,48.04 33,46.25 C33,44.46 34.46,43 36.25,43 Z" />
+        <path
+            android:fillColor="#A1A1AA"
+            android:pathData="M36.25,55 L54.75,55 C56.54,55 58,56.46 58,58.25 C58,60.04 56.54,61.5 54.75,61.5 L36.25,61.5 C34.46,61.5 33,60.04 33,58.25 C33,56.46 34.46,55 36.25,55 Z" />
+    </group>
 </vector>
