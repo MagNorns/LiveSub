@@ -14,7 +14,9 @@ import android.view.View
 import android.view.WindowManager
 import com.livesub.databinding.LayoutFloatingOverlayBinding
 import android.view.ContextThemeWrapper
+import android.widget.Toast
 import com.livesub.R
+import kotlin.math.abs
 
 /**
  * 极简悬浮字幕条管理器
@@ -117,11 +119,20 @@ class FloatingOverlayManager(
             onCloseClicked()
         }
 
-        try {
-            windowManager.addView(view, params)
-            isAttached = true
+            try {
+                windowManager.addView(view, params)
+                isAttached = true
+            } catch (e: Exception) {
+                Log.e(TAG, "悬浮窗添加到 WindowManager 失败: ${e.message}", e)
+                mainHandler.post {
+                    Toast.makeText(context, "悬浮窗显示失败: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "悬浮窗添加到 WindowManager 失败: ${e.message}")
+            Log.e(TAG, "初始化悬浮窗布局失败: ${e.message}", e)
+            mainHandler.post {
+                Toast.makeText(context, "浮窗加载异常: ${e.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 

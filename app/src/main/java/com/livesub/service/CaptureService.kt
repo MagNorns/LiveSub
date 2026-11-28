@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.livesub.MainActivity
 import com.livesub.R
@@ -25,6 +26,7 @@ import com.livesub.util.PreferencesHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
@@ -52,7 +54,7 @@ class CaptureService : Service() {
             private set
     }
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var mediaProjection: MediaProjection? = null
     private var audioChunker: AudioChunker? = null
     private var overlayManager: FloatingOverlayManager? = null
@@ -100,6 +102,15 @@ class CaptureService : Service() {
             isRunning = true
         } catch (e: Exception) {
             Log.e(TAG, "startForeground 失败: ${e.message}", e)
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+                isRunning = true
+            } catch (e2: Exception) {
+                Log.e(TAG, "降级 startForeground 失败: ${e2.message}", e2)
+                Toast.makeText(this, "前台服务启动失败: ${e2.message}", Toast.LENGTH_LONG).show()
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
 
         // 步骤 2：若为系统内录，在 startForeground 之后获取 MediaProjection
@@ -155,11 +166,16 @@ class CaptureService : Service() {
         )
 
         // 初始化音频采集与断句器
-        audioChunker = AudioChunker(
-            mediaProjection = mediaProjection,
-            useMic = useMic
-        )
-        audioChunker?.start(serviceScope)
+        try {
+            audioChunker = AudioChunker(
+                mediaProjection = mediaProjection,
+                useMic = useMic
+            )
+            audioChunker?.start(serviceScope)
+        } catch (e: Exception) {
+            Log.e(TAG, "启动音频采集失败: ${e.message}", e)
+            overlayManager?.showError("音频采集失败: ${e.message}")
+        }
 
         // 启动异步并发处理管道
         startPipeline(prefs.bilingual)
