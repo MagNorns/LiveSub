@@ -208,7 +208,17 @@ class CaptureService : Service() {
         try {
             audioChunker = AudioChunker(
                 mediaProjection = mediaProjection,
-                useMic = useMic
+                useMic = useMic,
+                onInternalSilenceHint = { isZeroSignal ->
+                    if (isZeroSignal) {
+                        overlayManager?.updateStatus(
+                            if (en) "No internal audio (Raise vol / select Entire Screen / or app blocks it)"
+                            else "未收到内录声（请开一点音量 / 弹窗选【整个屏幕】/ 或该App禁内录）"
+                        )
+                    } else {
+                        overlayManager?.updateStatus(if (en) "Live" else "聆听中")
+                    }
+                }
             )
             audioChunker?.start(serviceScope)
         } catch (e: Exception) {

@@ -50,8 +50,8 @@ class RemoteConfigManager(private val context: Context) {
 
     companion object {
         private const val TAG = "RemoteConfigManager"
-        const val CURRENT_VERSION_CODE = 7
-        const val CURRENT_VERSION_NAME = "5.0.2"
+        const val CURRENT_VERSION_CODE = 8
+        const val CURRENT_VERSION_NAME = "5.0.3"
 
         private val CONFIG_URLS = listOf(
             "https://cdn.jsdelivr.net/gh/MagNorns/LiveSub@main/remote_config.json",

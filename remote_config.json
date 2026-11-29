@@ -1,10 +1,10 @@
 {
-  "latest_version_code": 7,
-  "latest_version_name": "5.0.2",
+  "latest_version_code": 8,
+  "latest_version_name": "5.0.3",
   "apk_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk",
   "update_url": "https://github.com/MagNorns/LiveSub/releases/latest",
-  "update_note_zh": "支持应用内一键进度条直装升级与多节点加速体验优化",
-  "update_note_en": "In-app one-tap direct APK upgrade & multi-mirror speed optimization",
+  "update_note_zh": "修复小米/澎湃系统内录无声与低音量衰减问题（支持自动数字增益）",
+  "update_note_en": "Fix Xiaomi/HyperOS internal audio capture & add low-volume digital auto-gain",
   "sponsor": {
     "enabled": false,
     "badge_zh": "推荐",

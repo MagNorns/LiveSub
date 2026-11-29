@@ -14,19 +14,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
  * 音频采集与省费断句切片器
  * 16000Hz, 单声道, 16-bit PCM
- * 支持：系统内录 (AudioPlaybackCapture) 与 麦克风收音
+ * 支持：系统内录 (AudioPlaybackCapture，含低音量自动数字增益 + 禁内录检测) 与 麦克风收音
  */
 class AudioChunker(
     private val mediaProjection: MediaProjection? = null,
-    private val useMic: Boolean = false
+    private val useMic: Boolean = false,
+    private val onInternalSilenceHint: ((Boolean) -> Unit)? = null
 ) {
 
     companion object {
@@ -39,8 +40,9 @@ class AudioChunker(
         private const val BYTES_PER_SAMPLE = 2
         private const val FRAME_BYTES = (SAMPLE_RATE * FRAME_MS / 1000) * BYTES_PER_SAMPLE
 
-        // RMS 有效人声判定阈值（适配低音量内录与远场人声）
-        private const val VOICE_RMS_THRESHOLD = 250.0
+        // 麦克风需过滤环境底噪；纯数字系统内录底噪为 0，使用低阈值以兼容小米/澎湃等低外放音量衰减场景
+        private const val MIC_VOICE_RMS_THRESHOLD = 250.0
+        private const val INTERNAL_VOICE_RMS_THRESHOLD = 14.0
 
         // 断句判定常数
         private const val MIN_CHUNK_DURATION_MS = 800L
@@ -60,6 +62,8 @@ class AudioChunker(
     @Volatile
     private var isRecording = false
     @Volatile
+    private var usingInternalPlaybackCapture = false
+    @Volatile
     var isPaused = false
 
     @SuppressLint("MissingPermission")
@@ -69,11 +73,13 @@ class AudioChunker(
         val minBufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
         val bufferSize = (minBufSize * 2).coerceAtLeast(FRAME_BYTES * 4)
 
+        usingInternalPlaybackCapture = false
         audioRecord = if (!useMic && mediaProjection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val captureConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
                     .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                     .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
                     .build()
 
                 val audioFormat = AudioFormat.Builder()
@@ -82,11 +88,13 @@ class AudioChunker(
                     .setChannelMask(CHANNEL_CONFIG)
                     .build()
 
-                AudioRecord.Builder()
+                val built = AudioRecord.Builder()
                     .setAudioPlaybackCaptureConfig(captureConfig)
                     .setAudioFormat(audioFormat)
                     .setBufferSizeInBytes(bufferSize)
                     .build()
+                usingInternalPlaybackCapture = true
+                built
             } catch (e: Exception) {
                 Log.e(TAG, "AudioPlaybackCapture 失败，自动降级为麦克风: ${e.message}")
                 AudioRecord(
@@ -136,6 +144,14 @@ class AudioChunker(
         var hasVoiceInCurrentChunk = false
         var currentChunkDurationMs = 0L
         var consecutiveSilenceMs = 0L
+        var zeroSignalFrames = 0
+        var silenceHintShown = false
+
+        val voiceThreshold = if (usingInternalPlaybackCapture) {
+            INTERNAL_VOICE_RMS_THRESHOLD
+        } else {
+            MIC_VOICE_RMS_THRESHOLD
+        }
 
         while (isRecording && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
             var bytesRead = 0
@@ -160,16 +176,34 @@ class AudioChunker(
                     currentChunkDurationMs = 0L
                     consecutiveSilenceMs = 0L
                 }
+                zeroSignalFrames = 0
                 continue
             }
 
             // 计算当前 100ms 帧的 RMS 音量
             val rms = calculateRms(readBuffer, bytesRead)
-            val isVoice = rms >= VOICE_RMS_THRESHOLD
+
+            // 系统内录全零信号诊断（用于识别「选择了单个应用未命中」「媒体音量为0」或「抖音/视频号等App硬禁内录」）
+            if (usingInternalPlaybackCapture) {
+                if (rms < 1.5) {
+                    zeroSignalFrames++
+                    if (zeroSignalFrames == 75 && !silenceHintShown) {
+                        silenceHintShown = true
+                        onInternalSilenceHint?.invoke(true)
+                    }
+                } else {
+                    zeroSignalFrames = 0
+                    if (silenceHintShown) {
+                        silenceHintShown = false
+                        onInternalSilenceHint?.invoke(false)
+                    }
+                }
+            }
+
+            val isVoice = rms >= voiceThreshold
 
             if (!hasVoiceInCurrentChunk) {
                 if (!isVoice) {
-                    // 尚未开口时仅保留最近 200ms (2 帧) 预卷缓冲，避免静音耗尽 5s 时长导致刚开口就被截断
                     if (preRollFrames.size >= 2) {
                         preRollFrames.removeFirst()
                     }
@@ -203,10 +237,15 @@ class AudioChunker(
 
             if (reachesMaxDuration || reachesSilenceSplit) {
                 if (hasVoiceInCurrentChunk && currentChunkDurationMs >= MIN_CHUNK_DURATION_MS) {
-                    val pcmBytes = chunkStream.toByteArray()
+                    val rawPcm = chunkStream.toByteArray()
+                    val finalPcm = if (usingInternalPlaybackCapture) {
+                        normalizeInternalPcmIfNeeded(rawPcm)
+                    } else {
+                        rawPcm
+                    }
                     // 拼接 44 字节标准 WAV 头
                     val wavData = WavUtils.pcmToWav(
-                        pcmData = pcmBytes,
+                        pcmData = finalPcm,
                         sampleRate = SAMPLE_RATE,
                         channels = 1,
                         bitsPerSample = 16
@@ -223,14 +262,43 @@ class AudioChunker(
         }
     }
 
+    /**
+     * 国行系统（如小米澎湃/MIUI）内录数字流随系统媒体音量滑块衰减。
+     * 自动将低音量数字内录线性放大至最佳识别电平，即使外放只开 1 格也能精准识别且零环境杂音。
+     */
+    private fun normalizeInternalPcmIfNeeded(pcm: ByteArray): ByteArray {
+        if (pcm.size < 2) return pcm
+        var maxAbs = 0
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
+            val absVal = abs(sample)
+            if (absVal > maxAbs) maxAbs = absVal
+            i += 2
+        }
+        if (maxAbs < 20 || maxAbs >= 11000) return pcm
+
+        val gain = (18000.0 / maxAbs).coerceAtMost(30.0)
+        val out = ByteArray(pcm.size)
+        i = 0
+        while (i + 1 < pcm.size) {
+            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
+            val boosted = (sample * gain).toInt().coerceIn(-32767, 32767)
+            out[i] = (boosted and 0xFF).toByte()
+            out[i + 1] = ((boosted shr 8) and 0xFF).toByte()
+            i += 2
+        }
+        return out
+    }
+
     private fun calculateRms(buffer: ByteArray, length: Int): Double {
         var sumSquares = 0.0
         val sampleCount = length / 2
         if (sampleCount == 0) return 0.0
 
         for (i in 0 until length step 2) {
-            val sample = (buffer[i + 1].toInt() shl 8) or (buffer[i].toInt() and 0xFF)
-            sumSquares += (sample * sample).toDouble()
+            val sample = ((buffer[i + 1].toInt() shl 8) or (buffer[i].toInt() and 0xFF)).toShort().toInt()
+            sumSquares += sample.toDouble() * sample.toDouble()
         }
         return sqrt(sumSquares / sampleCount)
     }
