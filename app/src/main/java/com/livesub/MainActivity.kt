@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var remoteConfigManager: RemoteConfigManager
     private var cachedRemoteConfig: RemoteAppConfig? = null
     private var isDownloadingApkUpdate = false
+    private var readyUpdateApkFile: java.io.File? = null
     private val uiScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private var isUpdatingProviderUi = false
@@ -917,6 +918,15 @@ class MainActivity : AppCompatActivity() {
         if (isDownloadingApkUpdate) return
         val en = prefs.isEnglishUi
 
+        val existing = readyUpdateApkFile
+        if (existing != null && existing.exists() && existing.length() > 1024L * 1024L) {
+            try {
+                remoteConfigManager.installApk(existing)
+                return
+            } catch (_: Exception) {
+            }
+        }
+
         // 若未填直链 APK 地址，兜底打开网页
         if (config.apkUrl.isBlank()) {
             openExternalUrl(config.updateUrl)
@@ -937,6 +947,7 @@ class MainActivity : AppCompatActivity() {
             }
             isDownloadingApkUpdate = false
             res.onSuccess { apkFile ->
+                readyUpdateApkFile = apkFile
                 binding.tvUpdateAction.text = if (en) "Install" else "安装"
                 try {
                     remoteConfigManager.installApk(apkFile)
