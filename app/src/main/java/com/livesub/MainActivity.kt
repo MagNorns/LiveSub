@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -840,15 +839,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             val mediaProjectionManager =
                 getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                // Android 14+（如小米澎湃 HyperOS）：强制请求整屏全局内录，避开默认「单个应用」导致的内录无声坑
-                mediaProjectionManager.createScreenCaptureIntent(
-                    MediaProjectionConfig.createConfigForDefaultDisplay()
-                )
-            } else {
-                mediaProjectionManager.createScreenCaptureIntent()
-            }
-            projectionLauncher.launch(captureIntent)
+            projectionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
         }
     }
 

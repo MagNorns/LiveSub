@@ -1045,7 +1045,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="LiveSub v5.0.3"
+                            android:text="LiveSub v5.0.4"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:textStyle="bold" />

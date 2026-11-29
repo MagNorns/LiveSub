@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -34,7 +35,8 @@ import com.livesub.util.PreferencesHelper
 class FloatingOverlayManager(
     private val context: Context,
     private val onCloseClicked: () -> Unit,
-    private val onPauseToggled: (Boolean) -> Unit
+    private val onPauseToggled: (Boolean) -> Unit,
+    private val onAudioSourceToggled: ((Boolean) -> Unit)? = null
 ) {
 
     companion object {
@@ -50,6 +52,7 @@ class FloatingOverlayManager(
     private var layoutParams: WindowManager.LayoutParams? = null
     private var isAttached = false
     private var isPaused = false
+    private var isUsingMic = false
     private var currentFontSizeSp = 16
     private var engineLabel = "LiveSub"
     private var isEnglishUi = false
@@ -69,12 +72,15 @@ class FloatingOverlayManager(
         fontSizeSp: Int,
         opacityPercent: Int,
         engineDisplayName: String = "LiveSub",
-        englishUi: Boolean = false
+        englishUi: Boolean = false,
+        initialUseMic: Boolean = false,
+        canSwitchSource: Boolean = false
     ) {
         if (isAttached) return
         currentFontSizeSp = fontSizeSp
         engineLabel = engineDisplayName
         isEnglishUi = englishUi
+        isUsingMic = initialUseMic
 
         try {
             val themedContext = ContextThemeWrapper(context, R.style.Theme_LiveSub)
@@ -125,7 +131,27 @@ class FloatingOverlayManager(
                 onCloseClicked()
             }
 
-            // 4. 右下角：暂停 / 继续按钮
+            // 4. 右下角：内录 ⇄ 麦克风 一键热切换胶囊
+            binding?.btnSourceToggle?.let { pill ->
+                val pillBg = GradientDrawable().apply {
+                    cornerRadius = dpToPx(11).toFloat()
+                    setColor(Color.parseColor("#33FFFFFF"))
+                }
+                pill.background = pillBg
+                if (canSwitchSource) {
+                    pill.visibility = View.VISIBLE
+                    pill.text = sourcePillLabel(isUsingMic)
+                    pill.setOnClickListener {
+                        isUsingMic = !isUsingMic
+                        pill.text = sourcePillLabel(isUsingMic)
+                        onAudioSourceToggled?.invoke(isUsingMic)
+                    }
+                } else {
+                    pill.visibility = View.GONE
+                }
+            }
+
+            // 5. 右下角：暂停 / 继续按钮
             binding?.btnPauseResume?.setOnClickListener {
                 isPaused = !isPaused
                 updatePauseUi()
@@ -248,6 +274,14 @@ class FloatingOverlayManager(
 
     private fun pausedHeaderText(): String {
         return if (isEnglishUi) "⏸ $engineLabel · Paused" else "⏸ $engineLabel · 已暂停"
+    }
+
+    private fun sourcePillLabel(mic: Boolean): String {
+        return if (isEnglishUi) {
+            if (mic) "🎙 MIC" else "🔊 SYS"
+        } else {
+            if (mic) "🎙 麦克风" else "🔊 内录"
+        }
     }
 
     private fun updatePauseUi() {

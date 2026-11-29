@@ -50,8 +50,8 @@ class RemoteConfigManager(private val context: Context) {
 
     companion object {
         private const val TAG = "RemoteConfigManager"
-        const val CURRENT_VERSION_CODE = 8
-        const val CURRENT_VERSION_NAME = "5.0.3"
+        const val CURRENT_VERSION_CODE = 9
+        const val CURRENT_VERSION_NAME = "5.0.4"
 
         private val CONFIG_URLS = listOf(
             "https://cdn.jsdelivr.net/gh/MagNorns/LiveSub@main/remote_config.json",
@@ -73,7 +73,7 @@ class RemoteConfigManager(private val context: Context) {
         .build()
 
     suspend fun fetchConfig(): RemoteAppConfig? = withContext(Dispatchers.IO) {
-        val ts = System.currentTimeMillis() / (1000 * 60 * 10)
+        val ts = System.currentTimeMillis() / (1000 * 60)
         for (baseUrl in CONFIG_URLS) {
             try {
                 val req = Request.Builder()

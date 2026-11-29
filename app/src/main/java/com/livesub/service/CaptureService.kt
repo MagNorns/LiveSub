@@ -8,6 +8,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.AudioManager
+import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -58,6 +63,8 @@ class CaptureService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var mediaProjection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var dummyImageReader: ImageReader? = null
     private var audioChunker: AudioChunker? = null
     private var overlayManager: FloatingOverlayManager? = null
     private var aiClient: AiTranslationClient? = null
@@ -136,18 +143,35 @@ class CaptureService : Service() {
 
             if (resultCode != 0 && resultData != null) {
                 try {
+                    releaseProjectionAnchor()
                     val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     mediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
 
+                    // Android 14+ 严格规范：必须先注册 Callback，再创建 VirtualDisplay
                     mediaProjection?.registerCallback(object : MediaProjection.Callback() {
                         override fun onStop() {
                             super.onStop()
                             Log.i(TAG, "MediaProjection 停止")
+                            releaseProjectionAnchor()
                             serviceScope.launch(Dispatchers.Main) {
-                                overlayManager?.showError("内录已断开（请在弹窗选【整个屏幕】或改用麦克风）")
+                                overlayManager?.showError("内录共享已结束（也可点右下角切为麦克风）")
                             }
                         }
                     }, Handler(Looper.getMainLooper()))
+
+                    // 关键：挂载轻量 16x16 VirtualDisplay 激活小米澎湃 HyperOS 的 ContentRecordingSession（无论选整个屏幕或单个应用均需此步路由内录音频！）
+                    val reader = ImageReader.newInstance(16, 16, PixelFormat.RGBA_8888, 2)
+                    dummyImageReader = reader
+                    virtualDisplay = mediaProjection?.createVirtualDisplay(
+                        "LiveSubAudioAnchor",
+                        16,
+                        16,
+                        resources.displayMetrics.densityDpi,
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                        reader.surface,
+                        null,
+                        Handler(Looper.getMainLooper())
+                    )
                 } catch (e: Exception) {
                     Log.e(TAG, "getMediaProjection 异常: ${e.message}", e)
                 }
@@ -173,20 +197,32 @@ class CaptureService : Service() {
             Log.e(TAG, "创建历史会话失败: ${e.message}", e)
         }
 
-        // 初始化升级版悬浮窗（顶栏直接展示当前模型名称，中英自适应）
+        // 初始化升级版悬浮窗（顶栏直接展示当前模型名称，右下角支持一键切内录/麦克风）
         try {
             overlayManager = FloatingOverlayManager(
                 context = this,
                 onCloseClicked = { stopCaptureService() },
                 onPauseToggled = { paused ->
                     audioChunker?.isPaused = paused
+                },
+                onAudioSourceToggled = { switchMic ->
+                    audioChunker?.setForceMic(switchMic)
+                    overlayManager?.updateStatus(
+                        if (en) {
+                            if (switchMic) "Switched to Mic" else "Switched to System Audio"
+                        } else {
+                            if (switchMic) "已切换为麦克风收音" else "已切换为系统内录"
+                        }
+                    )
                 }
             )
             overlayManager?.show(
                 fontSizeSp = prefs.fontSizeSp,
                 opacityPercent = prefs.opacityPercent,
                 engineDisplayName = engineHeaderName,
-                englishUi = en
+                englishUi = en,
+                initialUseMic = useMic || mediaProjection == null,
+                canSwitchSource = mediaProjection != null
             )
         } catch (e: Exception) {
             Log.e(TAG, "初始化悬浮窗异常: ${e.message}", e)
@@ -204,16 +240,23 @@ class CaptureService : Service() {
             aiClient = AiTranslationClient.fromPreferences(prefs)
         }
 
-        // 初始化音频采集与断句器
+        // 初始化音频采集与断句器（自动获取设备原生输出采样率，适配小米澎湃 48kHz 双声道混音器）
         try {
+            val audioMgr = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val nativeRate = audioMgr.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
+                ?.toIntOrNull()
+                ?.takeIf { it in listOf(44100, 48000, 96000) }
+                ?: 48000
+
             audioChunker = AudioChunker(
                 mediaProjection = mediaProjection,
-                useMic = useMic,
+                useMicInitially = useMic,
+                nativeOutputSampleRate = nativeRate,
                 onInternalSilenceHint = { isZeroSignal ->
                     if (isZeroSignal) {
                         overlayManager?.updateStatus(
-                            if (en) "No internal audio (Raise vol / select Entire Screen / or app blocks it)"
-                            else "未收到内录声（请开一点音量 / 弹窗选【整个屏幕】/ 或该App禁内录）"
+                            if (en) "No internal audio (Raise vol or tap 🔊 SYS -> MIC)"
+                            else "未收到内录声（请开一点音量，或点右下角切麦克风）"
                         )
                     } else {
                         overlayManager?.updateStatus(if (en) "Live" else "聆听中")
@@ -343,6 +386,8 @@ class CaptureService : Service() {
         } catch (_: Exception) {
         }
 
+        releaseProjectionAnchor()
+
         try {
             mediaProjection?.stop()
         } catch (e: Exception) {
@@ -359,6 +404,20 @@ class CaptureService : Service() {
             stopForeground(true)
         }
         stopSelf()
+    }
+
+    private fun releaseProjectionAnchor() {
+        try {
+            virtualDisplay?.release()
+        } catch (_: Exception) {
+        }
+        virtualDisplay = null
+
+        try {
+            dummyImageReader?.close()
+        } catch (_: Exception) {
+        }
+        dummyImageReader = null
     }
 
     private fun buildNotification(): Notification {

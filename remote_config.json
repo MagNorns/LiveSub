@@ -1,10 +1,10 @@
 {
-  "latest_version_code": 8,
-  "latest_version_name": "5.0.3",
+  "latest_version_code": 9,
+  "latest_version_name": "5.0.4",
   "apk_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk",
   "update_url": "https://github.com/MagNorns/LiveSub/releases/latest",
-  "update_note_zh": "修复小米/澎湃系统内录无声与低音量衰减问题（支持自动数字增益）",
-  "update_note_en": "Fix Xiaomi/HyperOS internal audio capture & add low-volume digital auto-gain",
+  "update_note_zh": "适配小米澎湃48kHz双声道原生内录与虚拟显示层激活，恢复单个应用选择，浮窗新增内录/麦热切",
+  "update_note_en": "Fix Xiaomi HyperOS 48kHz stereo submix + VirtualDisplay activation, unlock single-app share & live mic toggle",
   "sponsor": {
     "enabled": false,
     "badge_zh": "推荐",

@@ -21,12 +21,15 @@ import kotlin.math.sqrt
 
 /**
  * 音频采集与省费断句切片器
- * 16000Hz, 单声道, 16-bit PCM
- * 支持：系统内录 (AudioPlaybackCapture，含低音量自动数字增益 + 禁内录检测) 与 麦克风收音
+ *
+ * 针对小米澎湃 HyperOS / MIUI 专项兼容：
+ * - 系统内录采用硬件混音器原生 48000Hz（或设备原生采样率）+ 双声道 STEREO 抓取，再在应用层下混重采样为 16000Hz 单声道，彻底解决小米 r_submix 在 16kHz 单声道下吐全 0 静音问题。
+ * - 支持运行中无缝热切换「内录 ⇄ 麦克风」。
  */
 class AudioChunker(
     private val mediaProjection: MediaProjection? = null,
-    private val useMic: Boolean = false,
+    useMicInitially: Boolean = false,
+    private val nativeOutputSampleRate: Int = 48000,
     private val onInternalSilenceHint: ((Boolean) -> Unit)? = null
 ) {
 
@@ -35,23 +38,20 @@ class AudioChunker(
         const val SAMPLE_RATE = 16000
         const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        // 100ms 对应的采样点数与字节数 (16000 * 0.1s = 1600 samples = 3200 bytes)
+        // 输出统一为 100ms @ 16000Hz 单声道 16-bit = 1600 samples = 3200 bytes
         private const val FRAME_MS = 100
         private const val BYTES_PER_SAMPLE = 2
         private const val FRAME_BYTES = (SAMPLE_RATE * FRAME_MS / 1000) * BYTES_PER_SAMPLE
 
-        // 麦克风需过滤环境底噪；纯数字系统内录底噪为 0，使用低阈值以兼容小米/澎湃等低外放音量衰减场景
         private const val MIC_VOICE_RMS_THRESHOLD = 250.0
         private const val INTERNAL_VOICE_RMS_THRESHOLD = 14.0
 
-        // 断句判定常数
         private const val MIN_CHUNK_DURATION_MS = 800L
         private const val SILENCE_SPLIT_DURATION_MS = 600L
         private const val MIN_SPEECH_DURATION_BEFORE_SILENCE_MS = 1500L
         private const val MAX_CHUNK_DURATION_MS = 5000L
     }
 
-    // 缓冲队列容量为 2，积压超过 2 条自动丢弃最旧数据，保证低延迟优先展示最新画面
     val chunkChannel = Channel<ByteArray>(
         capacity = 2,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
@@ -64,71 +64,116 @@ class AudioChunker(
     @Volatile
     private var usingInternalPlaybackCapture = false
     @Volatile
+    private var activeSampleRate = SAMPLE_RATE
+    @Volatile
+    private var activeChannels = 1
+    @Volatile
+    private var requestedUseMic = useMicInitially
+    @Volatile
+    private var currentUseMic = useMicInitially
+    @Volatile
     var isPaused = false
 
+    fun setForceMic(useMicNow: Boolean) {
+        requestedUseMic = if (mediaProjection == null) true else useMicNow
+    }
+
     @SuppressLint("MissingPermission")
-    fun start(scope: CoroutineScope) {
-        if (isRecording) return
-
-        val minBufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        val bufferSize = (minBufSize * 2).coerceAtLeast(FRAME_BYTES * 4)
-
+    private fun openAudioRecord(wantMic: Boolean): AudioRecord? {
         usingInternalPlaybackCapture = false
-        audioRecord = if (!useMic && mediaProjection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val captureConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
+        activeSampleRate = SAMPLE_RATE
+        activeChannels = 1
+
+        if (!wantMic && mediaProjection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val captureConfig = try {
+                AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
                     .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                     .addMatchingUsage(AudioAttributes.USAGE_GAME)
                     .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
                     .build()
-
-                val audioFormat = AudioFormat.Builder()
-                    .setEncoding(AUDIO_FORMAT)
-                    .setSampleRate(SAMPLE_RATE)
-                    .setChannelMask(CHANNEL_CONFIG)
-                    .build()
-
-                val built = AudioRecord.Builder()
-                    .setAudioPlaybackCaptureConfig(captureConfig)
-                    .setAudioFormat(audioFormat)
-                    .setBufferSizeInBytes(bufferSize)
-                    .build()
-                usingInternalPlaybackCapture = true
-                built
             } catch (e: Exception) {
-                Log.e(TAG, "AudioPlaybackCapture 失败，自动降级为麦克风: ${e.message}")
-                AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    SAMPLE_RATE,
-                    CHANNEL_CONFIG,
-                    AUDIO_FORMAT,
-                    bufferSize
-                )
+                Log.e(TAG, "构建 AudioPlaybackCaptureConfiguration 失败: ${e.message}")
+                null
             }
-        } else {
-            AudioRecord(
+
+            if (captureConfig != null) {
+                // 优先尝试设备原生混音器格式（48kHz/原生采样率 + 双声道 STEREO，对齐 scrcpy 兼容小米澎湃/MIUI），再兜底 16kHz 单声道
+                val candidateFormats = listOf(
+                    Pair(nativeOutputSampleRate, AudioFormat.CHANNEL_IN_STEREO),
+                    Pair(48000, AudioFormat.CHANNEL_IN_STEREO),
+                    Pair(44100, AudioFormat.CHANNEL_IN_STEREO),
+                    Pair(16000, AudioFormat.CHANNEL_IN_MONO)
+                ).distinct()
+
+                for ((rate, chMask) in candidateFormats) {
+                    try {
+                        val chCount = if (chMask == AudioFormat.CHANNEL_IN_STEREO) 2 else 1
+                        val rawFrameBytes = (rate * FRAME_MS / 1000) * chCount * BYTES_PER_SAMPLE
+                        val minBuf = AudioRecord.getMinBufferSize(rate, chMask, AUDIO_FORMAT)
+                        val bufSize = (minBuf * 2).coerceAtLeast(rawFrameBytes * 4)
+
+                        val fmt = AudioFormat.Builder()
+                            .setEncoding(AUDIO_FORMAT)
+                            .setSampleRate(rate)
+                            .setChannelMask(chMask)
+                            .build()
+
+                        val rec = AudioRecord.Builder()
+                            .setAudioPlaybackCaptureConfig(captureConfig)
+                            .setAudioFormat(fmt)
+                            .setBufferSizeInBytes(bufSize)
+                            .build()
+
+                        if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                            rec.startRecording()
+                            if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                                usingInternalPlaybackCapture = true
+                                activeSampleRate = rate
+                                activeChannels = chCount
+                                Log.i(TAG, "系统内录启动成功: ${rate}Hz, channels=$chCount")
+                                return rec
+                            }
+                        }
+                        rec.release()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "尝试内录格式 ${rate}Hz 失败: ${e.message}")
+                    }
+                }
+            }
+        }
+
+        // 麦克风模式（或内录初始化失败降级）
+        return try {
+            val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
+            val bufSize = (minBuf * 2).coerceAtLeast(FRAME_BYTES * 4)
+            val rec = AudioRecord(
                 MediaRecorder.AudioSource.MIC,
                 SAMPLE_RATE,
                 CHANNEL_CONFIG,
                 AUDIO_FORMAT,
-                bufferSize
+                bufSize
             )
-        }
-
-        if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-            Log.e(TAG, "AudioRecord 初始化失败")
-            audioRecord?.release()
-            audioRecord = null
-            return
-        }
-
-        try {
-            audioRecord?.startRecording()
-            isRecording = true
+            if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                rec.startRecording()
+                activeSampleRate = SAMPLE_RATE
+                activeChannels = 1
+                rec
+            } else {
+                rec.release()
+                null
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "启动录音失败: ${e.message}")
-            return
+            Log.e(TAG, "麦克风初始化失败: ${e.message}")
+            null
         }
+    }
+
+    fun start(scope: CoroutineScope) {
+        if (isRecording) return
+        currentUseMic = requestedUseMic
+        val initialRec = openAudioRecord(currentUseMic) ?: return
+        audioRecord = initialRec
+        isRecording = true
 
         recordingJob = scope.launch(Dispatchers.IO) {
             recordLoop()
@@ -136,8 +181,8 @@ class AudioChunker(
     }
 
     private suspend fun recordLoop() {
-        val record = audioRecord ?: return
-        val readBuffer = ByteArray(FRAME_BYTES)
+        val mono16kBuffer = ByteArray(FRAME_BYTES)
+        var rawReadBuffer = ByteArray((activeSampleRate * FRAME_MS / 1000) * activeChannels * BYTES_PER_SAMPLE)
         val chunkStream = ByteArrayOutputStream()
         val preRollFrames = ArrayDeque<ByteArray>(3)
 
@@ -147,16 +192,43 @@ class AudioChunker(
         var zeroSignalFrames = 0
         var silenceHintShown = false
 
-        val voiceThreshold = if (usingInternalPlaybackCapture) {
-            INTERNAL_VOICE_RMS_THRESHOLD
-        } else {
-            MIC_VOICE_RMS_THRESHOLD
-        }
+        while (isRecording) {
+            // 检查是否需要在运行中热切换「内录 ⇄ 麦克风」
+            if (requestedUseMic != currentUseMic) {
+                val targetMic = requestedUseMic
+                releaseCurrentRecordQuietly()
+                chunkStream.reset()
+                preRollFrames.clear()
+                hasVoiceInCurrentChunk = false
+                currentChunkDurationMs = 0L
+                consecutiveSilenceMs = 0L
+                zeroSignalFrames = 0
+                if (silenceHintShown) {
+                    silenceHintShown = false
+                    onInternalSilenceHint?.invoke(false)
+                }
 
-        while (isRecording && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                val newRec = openAudioRecord(targetMic)
+                if (newRec == null) {
+                    Log.e(TAG, "热切换音源失败")
+                    break
+                }
+                audioRecord = newRec
+                currentUseMic = targetMic
+                rawReadBuffer = ByteArray((activeSampleRate * FRAME_MS / 1000) * activeChannels * BYTES_PER_SAMPLE)
+            }
+
+            val record = audioRecord ?: break
+            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) break
+
+            val expectedRawBytes = (activeSampleRate * FRAME_MS / 1000) * activeChannels * BYTES_PER_SAMPLE
+            if (rawReadBuffer.size != expectedRawBytes) {
+                rawReadBuffer = ByteArray(expectedRawBytes)
+            }
+
             var bytesRead = 0
-            while (bytesRead < FRAME_BYTES && isRecording) {
-                val read = record.read(readBuffer, bytesRead, FRAME_BYTES - bytesRead)
+            while (bytesRead < expectedRawBytes && isRecording && requestedUseMic == currentUseMic) {
+                val read = record.read(rawReadBuffer, bytesRead, expectedRawBytes - bytesRead)
                 if (read > 0) {
                     bytesRead += read
                 } else if (read < 0) {
@@ -165,9 +237,8 @@ class AudioChunker(
                 }
             }
 
-            if (bytesRead < FRAME_BYTES) continue
+            if (bytesRead < expectedRawBytes) continue
 
-            // 若用户点击了暂停按钮，持续消耗底层音频缓冲但不累计切片、不发 API 请求
             if (isPaused) {
                 if (currentChunkDurationMs > 0L || preRollFrames.isNotEmpty()) {
                     chunkStream.reset()
@@ -180,10 +251,15 @@ class AudioChunker(
                 continue
             }
 
-            // 计算当前 100ms 帧的 RMS 音量
-            val rms = calculateRms(readBuffer, bytesRead)
+            // 将设备原生采样率/双声道下混重采样为标准 16000Hz 单声道 3200 字节帧
+            if (activeSampleRate == SAMPLE_RATE && activeChannels == 1) {
+                System.arraycopy(rawReadBuffer, 0, mono16kBuffer, 0, FRAME_BYTES)
+            } else {
+                convertRawTo16kMono(rawReadBuffer, activeSampleRate, activeChannels, mono16kBuffer)
+            }
 
-            // 系统内录全零信号诊断（用于识别「选择了单个应用未命中」「媒体音量为0」或「抖音/视频号等App硬禁内录」）
+            val rms = calculateRms(mono16kBuffer, FRAME_BYTES)
+
             if (usingInternalPlaybackCapture) {
                 if (rms < 1.5) {
                     zeroSignalFrames++
@@ -200,6 +276,11 @@ class AudioChunker(
                 }
             }
 
+            val voiceThreshold = if (usingInternalPlaybackCapture) {
+                INTERNAL_VOICE_RMS_THRESHOLD
+            } else {
+                MIC_VOICE_RMS_THRESHOLD
+            }
             val isVoice = rms >= voiceThreshold
 
             if (!hasVoiceInCurrentChunk) {
@@ -207,7 +288,7 @@ class AudioChunker(
                     if (preRollFrames.size >= 2) {
                         preRollFrames.removeFirst()
                     }
-                    preRollFrames.addLast(readBuffer.copyOf(bytesRead))
+                    preRollFrames.addLast(mono16kBuffer.copyOf(FRAME_BYTES))
                     continue
                 } else {
                     while (preRollFrames.isNotEmpty()) {
@@ -220,7 +301,7 @@ class AudioChunker(
                 }
             }
 
-            chunkStream.write(readBuffer, 0, bytesRead)
+            chunkStream.write(mono16kBuffer, 0, FRAME_BYTES)
             currentChunkDurationMs += FRAME_MS
 
             if (isVoice) {
@@ -229,7 +310,6 @@ class AudioChunker(
                 consecutiveSilenceMs += FRAME_MS
             }
 
-            // 断句规则校验
             val reachesMaxDuration = currentChunkDurationMs >= MAX_CHUNK_DURATION_MS
             val reachesSilenceSplit = hasVoiceInCurrentChunk &&
                     consecutiveSilenceMs >= SILENCE_SPLIT_DURATION_MS &&
@@ -243,7 +323,6 @@ class AudioChunker(
                     } else {
                         rawPcm
                     }
-                    // 拼接 44 字节标准 WAV 头
                     val wavData = WavUtils.pcmToWav(
                         pcmData = finalPcm,
                         sampleRate = SAMPLE_RATE,
@@ -252,7 +331,6 @@ class AudioChunker(
                     )
                     chunkChannel.trySend(wavData)
                 }
-                // 重置断句状态
                 chunkStream.reset()
                 preRollFrames.clear()
                 hasVoiceInCurrentChunk = false
@@ -263,9 +341,44 @@ class AudioChunker(
     }
 
     /**
-     * 国行系统（如小米澎湃/MIUI）内录数字流随系统媒体音量滑块衰减。
-     * 自动将低音量数字内录线性放大至最佳识别电平，即使外放只开 1 格也能精准识别且零环境杂音。
+     * 将任意原生采样率（如 48000Hz / 44100Hz）单/双声道 100ms 帧下混并抗混叠重采样为 16000Hz 单声道（1600 采样点）
      */
+    private fun convertRawTo16kMono(
+        src: ByteArray,
+        inSampleRate: Int,
+        inChannels: Int,
+        dst16kMono: ByteArray
+    ) {
+        val inFrames = (inSampleRate * FRAME_MS) / 1000
+        val outFrames = (SAMPLE_RATE * FRAME_MS) / 1000 // 1600
+        val frameStrideBytes = inChannels * 2
+
+        for (outIdx in 0 until outFrames) {
+            val startFrame = (outIdx * inFrames) / outFrames
+            val endFrame = (((outIdx + 1) * inFrames) / outFrames).coerceAtLeast(startFrame + 1)
+            var sum = 0L
+            var count = 0
+            var f = startFrame
+            while (f < endFrame && (f * frameStrideBytes + frameStrideBytes) <= src.size) {
+                val base = f * frameStrideBytes
+                val left = ((src[base + 1].toInt() shl 8) or (src[base].toInt() and 0xFF)).toShort().toInt()
+                if (inChannels >= 2) {
+                    val right = ((src[base + 3].toInt() shl 8) or (src[base + 2].toInt() and 0xFF)).toShort().toInt()
+                    sum += (left + right)
+                    count += 2
+                } else {
+                    sum += left
+                    count += 1
+                }
+                f++
+            }
+            val avg = if (count > 0) (sum / count).toInt().coerceIn(-32768, 32767) else 0
+            val dstOff = outIdx * 2
+            dst16kMono[dstOff] = (avg and 0xFF).toByte()
+            dst16kMono[dstOff + 1] = ((avg shr 8) and 0xFF).toByte()
+        }
+    }
+
     private fun normalizeInternalPcmIfNeeded(pcm: ByteArray): ByteArray {
         if (pcm.size < 2) return pcm
         var maxAbs = 0
@@ -303,20 +416,23 @@ class AudioChunker(
         return sqrt(sumSquares / sampleCount)
     }
 
-    fun stop() {
-        isRecording = false
-        recordingJob?.cancel()
-        recordingJob = null
+    private fun releaseCurrentRecordQuietly() {
         try {
             if (audioRecord?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 audioRecord?.stop()
             }
             audioRecord?.release()
-        } catch (e: Exception) {
-            Log.e(TAG, "释放 AudioRecord 异常: ${e.message}")
+        } catch (_: Exception) {
         } finally {
             audioRecord = null
-            chunkChannel.close()
         }
+    }
+
+    fun stop() {
+        isRecording = false
+        recordingJob?.cancel()
+        recordingJob = null
+        releaseCurrentRecordQuietly()
+        chunkChannel.close()
     }
 }
