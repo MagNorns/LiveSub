@@ -45,8 +45,8 @@ android {
         applicationId = "com.livesub"
         minSdk = 29
         targetSdk = 34
-        versionCode = 9
-        versionName = "5.0.4"
+        versionCode = 10
+        versionName = "5.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

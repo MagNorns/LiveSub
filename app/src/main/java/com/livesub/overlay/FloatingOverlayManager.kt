@@ -113,6 +113,10 @@ class FloatingOverlayManager(
             layoutParams = params
 
             applyStyles(fontSizeSp, opacityPercent)
+            binding?.overlaySnowView?.apply {
+                configure(isDarkBackground = true, count = 22)
+                visibility = if (prefs.christmasSnowEnabled) View.VISIBLE else View.GONE
+            }
             binding?.tvStatus?.text = liveHeaderText()
             if (isEnglishUi) {
                 binding?.tvPlaceholder?.text = "Listening for live speech..."
@@ -131,19 +135,21 @@ class FloatingOverlayManager(
                 onCloseClicked()
             }
 
-            // 4. 右下角：内录 ⇄ 麦克风 一键热切换胶囊
+            // 4. 右下角：内录 ⇄ 麦克风 极简黑白线性图标胶囊
             binding?.btnSourceToggle?.let { pill ->
                 val pillBg = GradientDrawable().apply {
                     cornerRadius = dpToPx(11).toFloat()
-                    setColor(Color.parseColor("#33FFFFFF"))
+                    setColor(Color.parseColor("#26FFFFFF"))
+                    setStroke(dpToPx(1) / 2, Color.parseColor("#2EFFFFFF"))
                 }
                 pill.background = pillBg
+                pill.compoundDrawablePadding = dpToPx(4)
                 if (canSwitchSource) {
                     pill.visibility = View.VISIBLE
-                    pill.text = sourcePillLabel(isUsingMic)
+                    applySourcePillUi(pill, isUsingMic)
                     pill.setOnClickListener {
                         isUsingMic = !isUsingMic
-                        pill.text = sourcePillLabel(isUsingMic)
+                        applySourcePillUi(pill, isUsingMic)
                         onAudioSourceToggled?.invoke(isUsingMic)
                     }
                 } else {
@@ -276,12 +282,14 @@ class FloatingOverlayManager(
         return if (isEnglishUi) "⏸ $engineLabel · Paused" else "⏸ $engineLabel · 已暂停"
     }
 
-    private fun sourcePillLabel(mic: Boolean): String {
-        return if (isEnglishUi) {
-            if (mic) "🎙 MIC" else "🔊 SYS"
+    private fun applySourcePillUi(pill: TextView, mic: Boolean) {
+        pill.text = if (isEnglishUi) {
+            if (mic) "MIC" else "SYS"
         } else {
-            if (mic) "🎙 麦克风" else "🔊 内录"
+            if (mic) "麦克风" else "内录"
         }
+        val iconRes = if (mic) R.drawable.ic_source_mic else R.drawable.ic_source_sys
+        pill.setCompoundDrawablesWithIntrinsicBounds(iconRes, 0, 0, 0)
     }
 
     private fun updatePauseUi() {

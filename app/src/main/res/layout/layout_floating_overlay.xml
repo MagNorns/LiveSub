@@ -4,16 +4,26 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/overlayContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_floating_card"
-        android:orientation="vertical"
-        android:paddingStart="12dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="8dp">
+        android:background="@drawable/bg_floating_card">
+
+        <!-- 圣诞雪花背景层（不拦截触摸事件，柔和飘落在白字后方） -->
+        <com.livesub.ui.SnowfallView
+            android:id="@+id/overlaySnowView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp">
 
         <!-- 顶部拖动栏：状态提示 + 拖动提示 + 右上角关闭按钮 -->
         <LinearLayout
@@ -134,6 +144,7 @@
                 android:padding="3dp"
                 android:src="@drawable/ic_pause" />
         </LinearLayout>
+        </LinearLayout>
 
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

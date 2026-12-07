@@ -121,6 +121,10 @@ class PreferencesHelper(context: Context) {
         get() = prefs.getInt(KEY_OPACITY, 75)
         set(value) = prefs.edit().putInt(KEY_OPACITY, value).apply()
 
+    var christmasSnowEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CHRISTMAS_SNOW, true)
+        set(value) = prefs.edit().putBoolean(KEY_CHRISTMAS_SNOW, value).apply()
+
     var overlayWidthDp: Int
         get() = prefs.getInt(KEY_OVERLAY_WIDTH_DP, 320)
         set(value) = prefs.edit().putInt(KEY_OVERLAY_WIDTH_DP, value).apply()
@@ -169,6 +173,7 @@ class PreferencesHelper(context: Context) {
         private const val KEY_HYBRID_CLOUD_PROVIDER = "hybrid_cloud_provider"
         private const val KEY_APP_LANG = "app_language"
         private const val KEY_TARGET_LANG = "target_language"
+        private const val KEY_CHRISTMAS_SNOW = "christmas_snow_enabled"
 
         const val DEFAULT_PROMPT = "你是实时直播字幕翻译。将输入的口语直接翻译为自然简洁的简体中文。仅输出译文，不要解释、不要加引号、不要重复上下文。"
     }

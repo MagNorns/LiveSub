@@ -183,7 +183,18 @@ class MainActivity : AppCompatActivity() {
         binding.sliderOpacity.value = prefs.opacityPercent.toFloat()
         binding.tvOpacityValue.text = "${prefs.opacityPercent} %"
 
+        binding.homeSnowView.configure(isDarkBackground = false, count = 32)
+        binding.miniSnowView.configure(isDarkBackground = true, count = 14)
+        binding.switchChristmasSnow.isChecked = prefs.christmasSnowEnabled
+        applySnowVisibility()
+
         updateMiniPreview()
+    }
+
+    private fun applySnowVisibility() {
+        val vis = if (prefs.christmasSnowEnabled) View.VISIBLE else View.GONE
+        binding.homeSnowView.visibility = vis
+        binding.miniSnowView.visibility = vis
     }
 
     private fun currentEngineShortTitle(): String {
@@ -218,6 +229,8 @@ class MainActivity : AppCompatActivity() {
         binding.rbBilingual.text = if (en) "Bilingual (Orig + Trans)" else "原文 + 译文双语"
 
         binding.tvAppearanceTitle.text = if (en) "Overlay Style (Live Preview)" else "悬浮窗外观（实时预览）"
+        binding.tvSnowTitle.text = if (en) "❄️ Christmas Snowfall" else "❄️ 圣诞雪花氛围"
+        binding.tvSnowSub.text = if (en) "Subtle drifting snow on Home & subtitle overlay" else "主页与悬浮窗柔和飘雪（极低功耗）"
         binding.tvPreviewCurr.text = if (en) "Welcome to the live stream, can you hear me?" else "欢迎来到直播间，大家听得清吗？"
         binding.tvFontSizeLabel.text = if (en) "Font Size" else "字幕字号"
         binding.tvOpacityLabel.text = if (en) "Background Opacity" else "背景不透明度"
@@ -226,6 +239,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             "完全开源 · 密钥与双语笔记仅存本地"
         }
+        binding.btnSponsorCoffee.visibility = if (en) View.GONE else View.VISIBLE
 
         // 引擎页文案
         binding.tvEnginesTitle.text = if (en) "Speech & Translation Engines" else "语音与翻译引擎"
@@ -623,6 +637,17 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
+        // 拦截底栏长按事件，去除 Material3 默认弹出的黑色文字 Tooltip 气泡
+        for (i in 0 until binding.bottomNav.menu.size()) {
+            val itemId = binding.bottomNav.menu.getItem(i).itemId
+            binding.bottomNav.findViewById<View>(itemId)?.setOnLongClickListener { true }
+        }
+
+        binding.switchChristmasSnow.setOnCheckedChangeListener { _, isChecked ->
+            prefs.christmasSnowEnabled = isChecked
+            applySnowVisibility()
+        }
+
         binding.pillCurrentEngine.setOnClickListener {
             binding.bottomNav.selectedItemId = R.id.nav_models
         }
@@ -728,6 +753,85 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnDevGithub.setOnClickListener {
             openExternalUrl("https://github.com/MagNorns/LiveSub")
+        }
+
+        binding.btnSponsorCoffee.setOnClickListener {
+            showWeChatSponsorDialog()
+        }
+    }
+
+    private fun showWeChatSponsorDialog() {
+        val density = resources.displayMetrics.density
+        val pad = (20 * density).toInt()
+        val qrSize = (220 * density).toInt()
+
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(pad, (14 * density).toInt(), pad, (8 * density).toInt())
+        }
+
+        val descView = android.widget.TextView(this).apply {
+            text = "LiveSub 永久免费开源、无广告无后台。如果它帮你听懂了一场外语直播，欢迎微信扫码请作者喝杯咖啡（也可帮我攒 \$99 苹果开发者年费，早日上线苹果公证与 iOS 版！）"
+            setTextColor(Color.parseColor("#52525B"))
+            textSize = 12.5f
+            setLineSpacing(4f, 1.0f)
+        }
+        container.addView(descView)
+
+        val qrImage = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.img_wechat_tip)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = android.widget.LinearLayout.LayoutParams(qrSize, qrSize).apply {
+                topMargin = (14 * density).toInt()
+            }
+        }
+        container.addView(qrImage)
+
+        val hintView = android.widget.TextView(this).apply {
+            text = "可点下方按钮保存图片，再到微信扫一扫相册识别"
+            setTextColor(Color.parseColor("#A1A1AA"))
+            textSize = 11f
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (8 * density).toInt()
+            }
+        }
+        container.addView(hintView)
+
+        AlertDialog.Builder(this)
+            .setTitle("请 Magnus 喝杯咖啡")
+            .setView(container)
+            .setPositiveButton("保存赞赏码到相册") { _, _ ->
+                saveWeChatQrToGallery()
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun saveWeChatQrToGallery() {
+        try {
+            val bitmap = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.img_wechat_tip)
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "LiveSub_WeChat_Tip.jpg")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/LiveSub")
+                }
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri != null) {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+                }
+                Toast.makeText(this, "已保存到相册（Pictures/LiveSub），打开微信扫一扫即可", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "保存失败，可直接截屏后用微信扫码", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "保存失败，可直接截屏后用微信扫码", Toast.LENGTH_SHORT).show()
         }
     }
 

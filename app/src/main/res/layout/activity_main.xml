@@ -12,15 +12,24 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- ==================== TAB 1: 极简单按钮主页 ==================== -->
-        <LinearLayout
+        <!-- ==================== TAB 1: 极简单按钮主页（带圣诞柔和飘雪层） ==================== -->
+        <FrameLayout
             android:id="@+id/tabDashboard"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="16dp"
-            android:paddingBottom="16dp">
+            android:layout_height="match_parent">
+
+            <com.livesub.ui.SnowfallView
+                android:id="@+id/homeSnowView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="16dp">
 
             <!-- 极简顶栏：左品牌名 + 右中英切换 -->
             <LinearLayout
@@ -220,7 +229,8 @@
                 </LinearLayout>
 
             </LinearLayout>
-        </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
 
         <!-- ==================== TAB 2: 引擎 ==================== -->
         <ScrollView
@@ -843,43 +853,92 @@
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
-                        <LinearLayout
+                        <FrameLayout
                             android:id="@+id/previewOverlayContainer"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:background="@drawable/bg_floating_card"
-                            android:orientation="vertical"
-                            android:paddingHorizontal="14dp"
-                            android:paddingVertical="10dp">
+                            android:background="@drawable/bg_floating_card">
 
-                            <TextView
-                                android:id="@+id/tvPreviewLabel"
+                            <com.livesub.ui.SnowfallView
+                                android:id="@+id/miniSnowView"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp">
+
+                                <TextView
+                                    android:id="@+id/tvPreviewLabel"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="● SenseVoice Small · 实时转写"
+                                    android:textColor="#D4D4D8"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvPreviewPrev"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="Welcome to the live stream!"
+                                    android:textColor="#B0E4E4E7"
+                                    android:textSize="13sp" />
+
+                                <TextView
+                                    android:id="@+id/tvPreviewCurr"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="欢迎来到直播间，大家听得清吗？"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </FrameLayout>
+
+                        <!-- 圣诞雪花氛围一键开关 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvSnowTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="❄️ 圣诞雪花氛围"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvSnowSub"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:text="主页与悬浮窗柔和飘雪（极低功耗）"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switchChristmasSnow"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="● SenseVoice Small · 实时转写"
-                                android:textColor="#D4D4D8"
-                                android:textSize="10sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvPreviewPrev"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="Welcome to the live stream!"
-                                android:textColor="#B0E4E4E7"
-                                android:textSize="13sp" />
-
-                            <TextView
-                                android:id="@+id/tvPreviewCurr"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="欢迎来到直播间，大家听得清吗？"
-                                android:textColor="#FFFFFF"
-                                android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:layout_height="wrap_content" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -1045,7 +1104,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="LiveSub v5.0.4"
+                            android:text="LiveSub v5.1.0"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1103,6 +1162,26 @@
                                 app:strokeColor="@color/border_subtle"
                                 app:strokeWidth="1dp" />
                         </LinearLayout>
+
+                        <!-- 中文界面专属：极简克制打赏支持按钮 -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSponsorCoffee"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:layout_marginTop="10dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="18dp"
+                            android:text="请作者喝杯咖啡"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/bg_card_subtle"
+                            app:cornerRadius="18dp"
+                            app:strokeColor="@color/border_subtle"
+                            app:strokeWidth="1dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

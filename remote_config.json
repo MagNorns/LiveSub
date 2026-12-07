@@ -1,10 +1,11 @@
 {
-  "latest_version_code": 9,
-  "latest_version_name": "5.0.4",
+  "latest_version_code": 10,
+  "latest_version_name": "5.1.0",
   "apk_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk",
+  "mac_dmg_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub-Mac.dmg",
   "update_url": "https://github.com/MagNorns/LiveSub/releases/latest",
-  "update_note_zh": "适配小米澎湃48kHz双声道原生内录与虚拟显示层激活，恢复单个应用选择，浮窗新增内录/麦热切",
-  "update_note_en": "Fix Xiaomi HyperOS 48kHz stereo submix + VirtualDisplay activation, unlock single-app share & live mic toggle",
+  "update_note_zh": "❄️ 圣诞限定版：主页与悬浮字幕弹窗新增极简柔和飘雪氛围（可一键开关），去除底栏长按气泡",
+  "update_note_en": "❄️ Christmas Edition: subtle snowfall ambiance for Home & floating subtitle overlay (toggleable)",
   "sponsor": {
     "enabled": false,
     "badge_zh": "推荐",
