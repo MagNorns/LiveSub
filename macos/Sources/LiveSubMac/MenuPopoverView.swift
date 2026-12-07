@@ -564,7 +564,7 @@ struct MenuPopoverView: View {
                 .cornerRadius(16)
 
                 VStack(spacing: 6) {
-                    Text("LiveSub for Mac v5.1.0")
+                    Text("LiveSub for Mac v5.1.1")
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundColor(obsidian)
                     Text(en ? "100% Open Source · Data Stored Locally" : "完全开源 · 密钥与双语笔记仅存本地")

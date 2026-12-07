@@ -264,10 +264,22 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
                 }
 
                 if let err = error, self.isRunning {
-                    self.consecutiveErrorCount += 1
+                    let nsErr = err as NSError
+                    let msgLower = err.localizedDescription.lowercased()
+                    // Apple 语音引擎在主播停顿/冷场几秒时会抛出正常的 No speech detected / canceled，属于正常静默而非报错，静默续接即可
+                    let isBenignSilence = msgLower.contains("no speech")
+                        || msgLower.contains("cancel")
+                        || [203, 216, 301, 1110].contains(nsErr.code)
+
                     self.flushPendingTranscript()
-                    if self.consecutiveErrorCount >= 4 {
-                        self.errorMessage = "语音识别提示: \(err.localizedDescription)"
+                    if isBenignSilence {
+                        self.consecutiveErrorCount = 0
+                        self.errorMessage = nil
+                    } else {
+                        self.consecutiveErrorCount += 1
+                        if self.consecutiveErrorCount >= 4 {
+                            self.errorMessage = "语音识别提示: \(err.localizedDescription)"
+                        }
                     }
                     // 短暂间隔后无缝重建识别任务
                     try? await Task.sleep(nanoseconds: 350_000_000)
@@ -311,7 +323,7 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
 
         let endsWithPunct = delta.last.map { ".?!。？！".contains($0) } ?? false
         let wordCount = delta.split(separator: " ").count
-        if isFinal || (endsWithPunct && delta.count >= 8) || wordCount >= 18 || delta.count >= 75 {
+        if isFinal || (endsWithPunct && delta.count >= 8) || wordCount >= 14 || delta.count >= 58 {
             commitDelta(delta, newCommittedLength: fullText.count)
             return
         }

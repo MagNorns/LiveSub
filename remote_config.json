@@ -1,11 +1,11 @@
 {
-  "latest_version_code": 10,
-  "latest_version_name": "5.1.0",
+  "latest_version_code": 11,
+  "latest_version_name": "5.1.1",
   "apk_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk",
   "mac_dmg_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub-Mac.dmg",
   "update_url": "https://github.com/MagNorns/LiveSub/releases/latest",
-  "update_note_zh": "❄️ 圣诞限定版：主页与悬浮字幕弹窗新增极简柔和飘雪氛围（可一键开关），去除底栏长按气泡",
-  "update_note_en": "❄️ Christmas Edition: subtle snowfall ambiance for Home & floating subtitle overlay (toggleable)",
+  "update_note_zh": "优化 Mac 端静默续接（消除冷场红字提示）与更紧凑的电影级字幕断句",
+  "update_note_en": "Smooth Mac silence handling (no more 'No speech detected' warning) & cleaner subtitle pacing",
   "sponsor": {
     "enabled": false,
     "badge_zh": "推荐",
