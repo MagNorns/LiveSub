@@ -12,6 +12,21 @@
 
 [简体中文](#简体中文) · [English](#english) · [Direct Download / 一键下载](https://github.com/MagNorns/LiveSub/releases/latest) · [𝕏 @MagNornsX](https://x.com/MagNornsX)
 
+<br/>
+
+<table>
+  <tr>
+    <td align="center" width="58%">
+      <img src="docs/screenshots/macos-overlay.png" alt="LiveSub for Mac 圣诞雪花悬浮字幕条" width="100%" /><br/>
+      <sub><b>macOS 版（762 KB）</b> · 电影级毛玻璃雪花悬浮字幕（静音/插耳机同样可用）</sub>
+    </td>
+    <td align="center" width="42%">
+      <img src="docs/screenshots/android-christmas.png" alt="LiveSub for Android 极简单按钮主页与圣诞飘雪浮窗" width="230" /><br/>
+      <sub><b>Android 版</b> · 极简单按钮主页 + 圣诞柔和飘雪悬浮窗</sub>
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ---
