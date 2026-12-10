@@ -70,6 +70,13 @@
 | **macOS** | [**LiveSub-Mac.dmg (762 KB)**](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub-Mac.dmg) | macOS 13+ (Apple Silicon) |
 | **Android** | [**LiveSub.apk**](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk) | Android 10+ (API 29+, `arm64-v8a`) |
 
+### 🌐 Supported Languages
+
+| Platform | Speech Recognition (Input) | Target Translation (Output) | App UI |
+| :--- | :--- | :--- | :--- |
+| **macOS** | English, Japanese (日本語), Korean (한국어), Chinese (中文), French (Français), German (Deutsch), Spanish (Español) | Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, German, Spanish | English, 简体中文 |
+| **Android** | Auto-detect via **SenseVoice Small** (ZH/EN/JA/KO/YUE) or **Whisper** (99 languages) | 12 built-in presets (ZH, EN, JA, KO, VI, TH, ID, FR, DE, ES, RU, AR) + **Follow System (59+ languages)** | English, 简体中文 |
+
 ### ❄️ What's New in v5.1.1 (Christmas Edition)
 - **Native macOS Desktop App (`762 KB` DMG, No Electron)**: Pure Swift + SwiftUI + `ScreenCaptureKit` Menu Bar app for Apple Silicon Macs. Captures system audio natively **without BlackHole or any virtual audio driver** — works even when your Mac speaker is muted or using wired/Bluetooth headphones.
 - **Zero-Cost Local ASR + Optional LLM Polish**: Uses Apple Neural Engine streaming speech-to-text on macOS and **Sherpa-ONNX** (`SenseVoice Small` / `Whisper`) offline models on Android, paired with instant free translation or BYOK Hybrid Polish (DeepSeek / ChatGPT / Gemini / Claude).
