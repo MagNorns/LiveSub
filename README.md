@@ -10,7 +10,7 @@
 [![BYOK & Offline](https://img.shields.io/badge/Mode-Free%20Local%20%2B%20BYOK-10B981?style=flat-square)](#)
 [![Christmas Edition](https://img.shields.io/badge/v5.1.1-Christmas%20Snowfall%20❄️-27272A?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest)
 
-[English](#english) · [简体中文](#简体中文) · [Direct Download / 一键下载](https://github.com/MagNorns/LiveSub/releases/latest) · [𝕏 @MagNornsX](https://x.com/MagNornsX)
+[English](#english) · [简体中文](#简体中文) · [日本語](docs/README_ja.md) · [한국어](docs/README_ko.md) · [Español](docs/README_es.md) · [Direct Download](https://github.com/MagNorns/LiveSub/releases/latest) · [𝕏 @MagNornsX](https://x.com/MagNornsX)
 
 <br/>
 
