@@ -35,7 +35,7 @@
 
 <p align="center">
   <img src="docs/screenshots/mac-6-overlay-en.png" alt="LiveSub for macOS — English floating subtitle bar with Apple Neural ASR and Christmas snowfall" width="76%" /><br/>
-  <sub><b>macOS Floating Bar (EN)</b> · Apple Neural ASR · Christmas Snowfall · 1-tap <code>SYS ⇄ MIC</code></sub>
+  <sub><b>macOS Floating Bar (EN)</b> · Apple Neural ASR · Christmas Snowfall · 1-tap <code>SYS ⇄ MIC</code> · <a href="#macos-first-launch-guide">📸 6-Step Install & Permission Guide（查看 6 步安装授权图文）</a></sub>
 </p>
 
 ### 📱 Android Showcase (App UI · Live Overlay)
@@ -81,8 +81,8 @@
 2. Because LiveSub is 100% free & open-source without a paid \$99/yr Apple notarization certificate yet, go to **System Settings → Privacy & Security → Open Anyway** (or run `xattr -cr /Applications/LiveSub.app` in **Terminal**).
 3. Click **Tap to Start** and allow **Screen & System Audio Recording** and **Microphone / Speech Recognition**.
 
-<details>
-<summary><b>📸 Step-by-Step macOS Install & Permission Screenshots / macOS 安装与授权图文指南（点此展开）</b></summary>
+<details open>
+<summary><b>📸 Step-by-Step macOS Install & Permission Screenshots / macOS 安装与授权图文指南</b></summary>
 <br/>
 <table>
   <tr>
