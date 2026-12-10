@@ -60,11 +60,23 @@
 
 ## English
 
-**LiveSub** is a free, open-source, ultra-lightweight **Live Captions & Live Translate floating subtitle app** for **macOS and Android (No Root)** — built for **YouTube, X Spaces, Twitch, Anime / VTuber / Raw Videos, Podcasts, Zoom meetings, and online lectures**.
+**LiveSub (`MagNorns/LiveSub`)** is a free, open-source, ultra-lightweight **Live Captions & Live Translate floating subtitle app** for **macOS (762 KB, Apple Silicon) and Android 10+ (No Root)** — built for **YouTube, X Spaces, Twitch, Anime / VTuber / Raw Videos, Podcasts, Zoom meetings, and online lectures**.
 
-Unlike microphone-only caption tools, LiveSub captures **internal system audio directly** (zero virtual audio driver on macOS; No Root on Android) and combines **offline Whisper + SenseVoice (Sherpa-ONNX) / Apple Neural Engine** with optional **BYOK AI Hybrid Polish (DeepSeek / ChatGPT / Gemini / Claude)** and **local bilingual notes export**.
+Unlike microphone-only caption tools, LiveSub captures **internal system audio directly** (zero virtual audio driver / no BlackHole on macOS; No Root `AudioPlaybackCapture` on Android) and combines **offline Whisper + SenseVoice (Sherpa-ONNX) / Apple Neural Engine** with optional **BYOK AI Hybrid Polish (DeepSeek / ChatGPT / Gemini / Claude)** and **local bilingual notes export**.
 
 **100% Open Source (MIT) · Zero Backend Server · API Keys & Bilingual Notes Stored Locally · Zero Ads**
+
+### Why LiveSub? (Quick Comparison)
+
+| Feature | **LiveSub (`MagNorns/LiveSub`)** | Google Live Caption | Mic-Only Offline Tools |
+| :--- | :---: | :---: | :---: |
+| **Platforms** | **macOS (762 KB) + Android 10+** | Pixel / select Android | Android only |
+| **Internal System Audio** | ✅ Works muted & with headphones | ✅ | ❌ Speaker bleed / mic only |
+| **No Root / No Virtual Driver** | ✅ No Root · No BlackHole | ✅ | ✅ |
+| **Free Offline ASR** | ✅ Apple Neural ASR + Whisper + SenseVoice | ✅ | ✅ |
+| **BYOK AI Hybrid Polish** | ✅ DeepSeek / GPT / Gemini / Claude | ❌ | ❌ |
+| **Bilingual Notes Export** | ✅ Local session history | ❌ | ❌ |
+| **Open Source (MIT)** | ✅ 100% Free & Open Source | ❌ Proprietary | Varies |
 
 ### Direct Download (No Login Required)
 
@@ -127,12 +139,14 @@ Unlike microphone-only caption tools, LiveSub captures **internal system audio d
 </details>
 
 ### FAQ (English)
+- **Does LiveSub require Root on Android?**  
+  No. LiveSub uses Android's official `AudioPlaybackCapture` API (Android 10+ / API 29+) to capture internal app audio with zero Root required.
 - **Does LiveSub for Mac require BlackHole or a virtual audio driver?**  
   No. It uses Apple's native `ScreenCaptureKit` to capture internal system audio directly — even with your speaker muted or headphones plugged in.
+- **Does it capture internal audio on YouTube, X Spaces, and Twitch?**  
+  Yes. On macOS it captures all system audio universally; on Android it captures internal media audio natively and provides a 1-tap `SYS ⇄ MIC` toggle on the floating bar for apps that restrict playback capture.
 - **Is LiveSub completely free to use?**  
   Yes. Both local speech recognition and built-in multi-route translation work out of the box with zero API keys or subscriptions. You can optionally add your own DeepSeek / OpenAI / Gemini / Claude API key for Hybrid Polish.
-- **What platforms and apps does it work with?**  
-  Any audio playing on macOS or Android: X Spaces, YouTube, Twitch, Zoom, Google Meet, Apple Podcasts, Coursera, and local video players.
 
 ### Build From Source
 * **macOS (Apple Silicon + Command Line Tools)**: `bash macos/build_app.sh`
