@@ -14,6 +14,12 @@
 
 <br/>
 
+<img src="docs/screenshots/livestream-demo.png" alt="LiveSub real-time floating bilingual subtitles over an English YouTube livestream" width="92%" />
+<br/>
+<sub><b>Live in Action</b> · Real-time bilingual subtitles floating directly over YouTube / X Spaces / Twitch (works even when muted or with headphones)</sub>
+
+<br/><br/>
+
 <table>
   <tr>
     <td align="center" width="58%">
