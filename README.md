@@ -2,12 +2,13 @@
 
 # LiveSub ❄️
 
-**Free, Open-Source Real-Time Floating Subtitle Translator for macOS & Android**  
-**免费开源的 macOS & Android 实时浮窗双语字幕翻译工具**
+**Free, Open-Source Live Captions & Real-Time Floating Subtitle Translator for macOS & Android**  
+**Open-source alternative to Google Live Caption & Live Translate (System Audio, No Root, No Virtual Audio Driver)**  
+**免费离线开源实时悬浮字幕 · 内录同声传译 · 生肉视频/外语直播翻译（macOS 762 KB & Android 免 Root）**
 
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Apple%20Silicon%20(762KB)-09090B?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub-Mac.dmg)
-[![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%2B)-09090B?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk)
-[![BYOK & Offline](https://img.shields.io/badge/Mode-Free%20Local%20%2B%20BYOK-10B981?style=flat-square)](#)
+[![Android](https://img.shields.io/badge/Android-10%2B%20(No%20Root)-09090B?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
 [![Christmas Edition](https://img.shields.io/badge/v5.1.1-Christmas%20Snowfall%20❄️-27272A?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest)
 
 [English](#english) · [简体中文](#简体中文) · [日本語](docs/README_ja.md) · [한국어](docs/README_ko.md) · [Español](docs/README_es.md) · [Direct Download](https://github.com/MagNorns/LiveSub/releases/latest) · [𝕏 @MagNornsX](https://x.com/MagNornsX)
@@ -59,9 +60,11 @@
 
 ## English
 
-**LiveSub** is a free, open-source, ultra-lightweight **real-time floating bilingual subtitle translator** for **macOS and Android** — built for **X Spaces, YouTube, Twitch, Zoom meetings, podcasts, and online courses**.
+**LiveSub** is a free, open-source, ultra-lightweight **Live Captions & Live Translate floating subtitle app** for **macOS and Android (No Root)** — built for **YouTube, X Spaces, Twitch, Anime / VTuber / Raw Videos, Podcasts, Zoom meetings, and online lectures**.
 
-**100% Open Source · Zero Backend Server · API Keys & Bilingual Notes Stored Locally · Zero Ads**
+Unlike microphone-only caption tools, LiveSub captures **internal system audio directly** (zero virtual audio driver on macOS; No Root on Android) and combines **offline Whisper + SenseVoice (Sherpa-ONNX) / Apple Neural Engine** with optional **BYOK AI Hybrid Polish (DeepSeek / ChatGPT / Gemini / Claude)** and **local bilingual notes export**.
+
+**100% Open Source (MIT) · Zero Backend Server · API Keys & Bilingual Notes Stored Locally · Zero Ads**
 
 ### Direct Download (No Login Required)
 
@@ -139,9 +142,11 @@
 
 ## 简体中文
 
-**LiveSub** 是一款专为听外语 **X Space、看 YouTube、Twitch、Zoom 会议、播客与网课** 打造的开源免费实时悬浮双语字幕工具，现已全面支持 **macOS + Android 双端**。
+**LiveSub** 是一款免费开源的 **实时字幕 / 内录同声传译 / 悬浮双语翻译工具**，现已全面支持 **macOS（仅 762 KB 免虚拟声卡）+ Android（免 Root）双端**——专为 **YouTube、X Space、Twitch、B站/生肉视频（Anime / VTuber）、外语直播、播客、Zoom 会议与网课** 打造。
 
-**100% 开源 · 无后端服务器 · 密钥与双语笔记仅存本地 · 零隐私收集 · 零广告**
+区别于只能麦克风外放收音的字幕工具，LiveSub 原生支持**系统内录字幕**（戴耳机、静音都能精准识别），内置 **SenseVoice + Whisper 双离线语音引擎**、**BYOK 大模型混合润色（DeepSeek / ChatGPT / Gemini / Claude）**与**本地双语笔记自动沉淀**。
+
+**100% 开源（MIT）· 离线免费 · 无后端服务器 · 密钥与双语笔记仅存本地 · 零广告**
 
 ### ❄️ v5.1.1 圣诞限定更新亮点
 - **全新 macOS 原生版上线（安装包仅 `762 KB`！）**：纯原生 Swift + SwiftUI + `ScreenCaptureKit` 打造，Apple 芯片零延迟同声字幕，**无需安装 BlackHole 等任何虚拟声卡**。
