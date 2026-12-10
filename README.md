@@ -22,13 +22,17 @@
 
 <table>
   <tr>
-    <td align="center" width="58%">
-      <img src="docs/screenshots/macos-overlay.png" alt="LiveSub for macOS — 762 KB native real-time floating bilingual subtitle translator with Christmas snowfall" width="100%" /><br/>
-      <sub><b>macOS (762 KB)</b> · Native frosted-glass floating subtitles (works muted or with headphones, zero virtual audio driver)</sub>
+    <td align="center" width="32%">
+      <img src="docs/screenshots/macos-popover.jpg" alt="LiveSub for macOS — minimalist Menu Bar popover with Christmas snowfall and Apple Neural ASR" width="210" /><br/>
+      <sub><b>macOS Menu Bar (762 KB)</b> · Minimalist popover + Christmas snowfall</sub>
     </td>
-    <td align="center" width="42%">
-      <img src="docs/screenshots/android-christmas.png" alt="LiveSub for Android — minimalist real-time floating subtitle overlay with Christmas snowfall" width="230" /><br/>
-      <sub><b>Android</b> · Minimalist single-button home & floating bilingual subtitle overlay</sub>
+    <td align="center" width="38%">
+      <img src="docs/screenshots/macos-overlay.png" alt="LiveSub for macOS — native frosted-glass floating bilingual subtitle overlay" width="100%" /><br/>
+      <sub><b>macOS Floating Overlay</b> · Works muted or with headphones, zero virtual audio driver</sub>
+    </td>
+    <td align="center" width="30%">
+      <img src="docs/screenshots/android-christmas.png" alt="LiveSub for Android — minimalist real-time floating subtitle overlay with Christmas snowfall" width="195" /><br/>
+      <sub><b>Android</b> · Single-button home + floating bilingual overlay</sub>
     </td>
   </tr>
 </table>
