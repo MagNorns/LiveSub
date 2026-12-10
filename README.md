@@ -14,25 +14,32 @@
 
 <br/>
 
-<img src="docs/screenshots/livestream-demo.png" alt="LiveSub real-time floating bilingual subtitles over an English YouTube livestream" width="92%" />
-<br/>
-<sub><b>Live in Action</b> · Real-time bilingual subtitles floating directly over YouTube / X Spaces / Twitch (works even when muted or with headphones)</sub>
-
-<br/><br/>
+### 💻 macOS Showcase (App UI · Live Usage)
 
 <table>
   <tr>
     <td align="center" width="32%">
-      <img src="docs/screenshots/macos-popover.jpg" alt="LiveSub for macOS — minimalist Menu Bar popover with Christmas snowfall and Apple Neural ASR" width="210" /><br/>
-      <sub><b>macOS Menu Bar (762 KB)</b> · Minimalist popover + Christmas snowfall</sub>
+      <img src="docs/screenshots/macos-popover.jpg" alt="LiveSub for macOS — Menu Bar App UI with Christmas snowfall" width="220" /><br/>
+      <sub><b>1. App UI（软件界面）</b><br/>Menu Bar Popover · 762 KB · Christmas Snowfall</sub>
     </td>
-    <td align="center" width="38%">
-      <img src="docs/screenshots/macos-overlay.png" alt="LiveSub for macOS — native frosted-glass floating bilingual subtitle overlay" width="100%" /><br/>
-      <sub><b>macOS Floating Overlay</b> · Works muted or with headphones, zero virtual audio driver</sub>
+    <td align="center" width="68%">
+      <img src="docs/screenshots/livestream-demo.png" alt="LiveSub for macOS — Live bilingual floating subtitles over YouTube livestream" width="100%" /><br/>
+      <sub><b>2. Live Usage（使用界面）</b><br/>Floating bilingual subtitles over YouTube / X Spaces (works muted or with headphones)</sub>
     </td>
-    <td align="center" width="30%">
-      <img src="docs/screenshots/android-christmas.png" alt="LiveSub for Android — minimalist real-time floating subtitle overlay with Christmas snowfall" width="195" /><br/>
-      <sub><b>Android</b> · Single-button home + floating bilingual overlay</sub>
+  </tr>
+</table>
+
+### 📱 Android Showcase (App UI · Live Overlay)
+
+<table>
+  <tr>
+    <td align="center" width="42%">
+      <img src="docs/screenshots/android-christmas.png" alt="LiveSub for Android — Home UI and floating bilingual subtitle overlay" width="230" /><br/>
+      <sub><b>1. App UI & Floating Overlay（软件与悬浮窗界面）</b><br/>Minimalist single-button home + Christmas snowfall overlay</sub>
+    </td>
+    <td align="center" width="58%">
+      <img src="docs/screenshots/macos-overlay.png" alt="LiveSub — Frosted glass floating subtitle bar with SYS/MIC toggle" width="100%" /><br/>
+      <sub><b>2. Subtitle Bar Detail（悬浮字幕细节）</b><br/>Drag edges to resize · 1-tap <code>SYS ⇄ MIC</code> hot-swap</sub>
     </td>
   </tr>
 </table>
