@@ -14,20 +14,29 @@
 
 <br/>
 
-### 💻 macOS Showcase (App UI · Live Usage)
+### 💻 macOS Showcase (App UI · Authorization · Live Usage)
 
 <table>
   <tr>
-    <td align="center" width="32%">
-      <img src="docs/screenshots/macos-popover.jpg" alt="LiveSub for macOS — Menu Bar App UI with Christmas snowfall" width="220" /><br/>
-      <sub><b>1. App UI（软件界面）</b><br/>Menu Bar Popover · 762 KB · Christmas Snowfall</sub>
+    <td align="center" width="28%">
+      <img src="docs/screenshots/macos-popover.jpg" alt="LiveSub for macOS — Menu Bar App UI with Christmas snowfall" width="190" /><br/>
+      <sub><b>1. App UI（软件界面）</b><br/>Menu Bar Popover · 762 KB</sub>
     </td>
-    <td align="center" width="68%">
+    <td align="center" width="27%">
+      <img src="docs/screenshots/mac-4-screen-audio-perm.jpg" alt="LiveSub for macOS — Native ScreenCaptureKit system audio permission prompt" width="190" /><br/>
+      <sub><b>2. Authorization（授权界面）</b><br/>1-Click System Audio Permission</sub>
+    </td>
+    <td align="center" width="45%">
       <img src="docs/screenshots/livestream-demo.png" alt="LiveSub for macOS — Live bilingual floating subtitles over YouTube livestream" width="100%" /><br/>
-      <sub><b>2. Live Usage（使用界面）</b><br/>Floating bilingual subtitles over YouTube / X Spaces (works muted or with headphones)</sub>
+      <sub><b>3. Live Usage（使用界面）</b><br/>Floating bilingual subtitles over YouTube / X Spaces</sub>
     </td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="docs/screenshots/mac-6-overlay-en.png" alt="LiveSub for macOS — English floating subtitle bar with Apple Neural ASR and Christmas snowfall" width="76%" /><br/>
+  <sub><b>macOS Floating Bar (EN)</b> · Apple Neural ASR · Christmas Snowfall · 1-tap <code>SYS ⇄ MIC</code></sub>
+</p>
 
 ### 📱 Android Showcase (App UI · Live Overlay)
 
@@ -69,11 +78,43 @@
 
 ### macOS First-Launch Guide
 1. Open `LiveSub-Mac.dmg` and drag `LiveSub.app` into `Applications`.
-2. Because LiveSub is 100% free & open-source without a paid \$99/yr Apple notarization certificate yet, run this one-line command in **Terminal** if macOS Gatekeeper blocks first launch:
-   ```bash
-   xattr -cr /Applications/LiveSub.app
-   ```
-3. Click **Start** and grant **Speech Recognition** + **Screen & System Audio Recording** permissions.
+2. Because LiveSub is 100% free & open-source without a paid \$99/yr Apple notarization certificate yet, go to **System Settings → Privacy & Security → Open Anyway** (or run `xattr -cr /Applications/LiveSub.app` in **Terminal**).
+3. Click **Tap to Start** and allow **Screen & System Audio Recording** and **Microphone / Speech Recognition**.
+
+<details>
+<summary><b>📸 Step-by-Step macOS Install & Permission Screenshots / macOS 安装与授权图文指南（点此展开）</b></summary>
+<br/>
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mac-1-dmg.jpg" alt="Step 1: Drag LiveSub.app to Applications" width="100%" /><br/>
+      <sub><b>Step 1</b> · Drag <code>LiveSub.app</code> to <code>Applications</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mac-2-open-anyway.jpg" alt="Step 2: Privacy & Security -> Open Anyway" width="100%" /><br/>
+      <sub><b>Step 2</b> · Privacy & Security → <b>Open Anyway（仍要打开）</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mac-3-confirm-open.png" alt="Step 3: Confirm Open Anyway" width="85%" /><br/>
+      <sub><b>Step 3</b> · Confirm <b>Open Anyway（仍要打开）</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mac-4-screen-audio-perm.jpg" alt="Step 4: Allow Screen & System Audio Recording" width="85%" /><br/>
+      <sub><b>Step 4</b> · Allow <b>Screen & System Audio（允许）</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mac-5-mic-perm.jpg" alt="Step 5: Enable Microphone permission for LiveSub" width="100%" /><br/>
+      <sub><b>Step 5</b> · Enable <b>Microphone（麦克风权限）</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mac-6-overlay-en.png" alt="Step 6: Floating subtitle bar ready" width="100%" /><br/>
+      <sub><b>Step 6</b> · Ready! Play YouTube / X Space</sub>
+    </td>
+  </tr>
+</table>
+</details>
 
 ### FAQ (English)
 - **Does LiveSub for Mac require BlackHole or a virtual audio driver?**  
