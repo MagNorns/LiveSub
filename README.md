@@ -200,3 +200,12 @@ Unlike microphone-only caption tools, LiveSub captures **internal system audio d
   完全不需要。LiveSub 直接调用 macOS 原生 `ScreenCaptureKit` 抓取系统音频，插耳机或电脑静音都能正常实时出字幕。
 - **完全免费吗？需要自己买 API Key 吗？**  
   开箱即用完全免费，无需任何 API Key。如果你追求更地道的口语/专业术语润色，也可以在「引擎」页填自己的 DeepSeek / ChatGPT / Gemini / Claude 密钥开启混合润色模式。
+
+---
+
+### 💬 Feedback & Feature Requests / 问题反馈与功能建议
+
+- **Bug Reports & Feature Requests**: Open a [GitHub Issue](https://github.com/MagNorns/LiveSub/issues)
+- **Ideas, Q&A & Community**: Join [GitHub Discussions](https://github.com/MagNorns/LiveSub/discussions)
+- **Quick Chat / Updates**: Follow or mention [@MagNornsX on 𝕏](https://x.com/MagNornsX)
+
