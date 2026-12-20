@@ -8,7 +8,7 @@
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029%2B)-09090B?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk)
 [![Christmas Edition](https://img.shields.io/badge/v5.1.1-Christmas%20Snowfall%20❄️-27272A?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest)
 
-[English](../README.md#english) · [简体中文](../README.md#简体中文) · **日本語** · [한국어](README_ko.md) · [Español](README_es.md) · [ダウンロード](https://github.com/MagNorns/LiveSub/releases/latest)
+[English](../README.md#english) · [简体中文](../README.md#简体中文) · [Tiếng Việt](README_vi.md) · **日本語** · [한국어](README_ko.md) · [Español](README_es.md) · [ダウンロード](https://github.com/MagNorns/LiveSub/releases/latest)
 
 <br/>
 
