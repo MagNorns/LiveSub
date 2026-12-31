@@ -1,11 +1,11 @@
 {
-  "latest_version_code": 11,
-  "latest_version_name": "5.1.1",
+  "latest_version_code": 12,
+  "latest_version_name": "5.2.0",
   "apk_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk",
   "mac_dmg_url": "https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub-Mac.dmg",
   "update_url": "https://github.com/MagNorns/LiveSub/releases/latest",
-  "update_note_zh": "优化 Mac 端静默续接（消除冷场红字提示）与更紧凑的电影级字幕断句",
-  "update_note_en": "Smooth Mac silence handling (no more 'No speech detected' warning) & cleaner subtitle pacing",
+  "update_note_zh": "• 极简 3-Tab 重构（主页 / 笔记 / 设置），低频配置折叠收纳\n• 新增 Telegram TinyASR (30MB) 超轻量离线引擎（Apache 2.0）\n• Mac 菜单栏新增右键快捷启停与退出\n• 新增应用内更新日志弹窗；圣诞雪花改为默认关闭",
+  "update_note_en": "• Simplified 3-Tab minimalist UI (Home / Notes / Settings) with collapsible cards\n• Added Telegram TinyASR (30MB) ultra-lightweight offline ASR (Apache 2.0)\n• Added macOS menu bar right-click quick menu (Start/Stop/Quit)\n• Added in-app changelog dialog; Christmas snowfall is now off by default",
   "sponsor": {
     "enabled": false,
     "badge_zh": "推荐",

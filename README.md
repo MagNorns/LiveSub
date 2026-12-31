@@ -73,7 +73,7 @@ Unlike microphone-only caption tools, LiveSub captures **internal system audio d
 | **Platforms** | **macOS (762 KB) + Android 10+** | Pixel / select Android | Android only |
 | **Internal System Audio** | ✅ Works muted & with headphones | ✅ | ❌ Speaker bleed / mic only |
 | **No Root / No Virtual Driver** | ✅ No Root · No BlackHole | ✅ | ✅ |
-| **Free Offline ASR** | ✅ Apple Neural ASR + Whisper + SenseVoice | ✅ | ✅ |
+| **Free Offline ASR** | ✅ **TinyASR (30MB)** + Apple Neural + Whisper + SenseVoice | ✅ | ✅ |
 | **BYOK AI Hybrid Polish** | ✅ DeepSeek / GPT / Gemini / Claude | ❌ | ❌ |
 | **Bilingual Notes Export** | ✅ Local session history | ❌ | ❌ |
 | **Open Source (MIT)** | ✅ 100% Free & Open Source | ❌ Proprietary | Varies |
@@ -93,7 +93,7 @@ Unlike microphone-only caption tools, LiveSub captures **internal system audio d
 | **Android** | Auto-detect via **SenseVoice Small** (ZH/EN/JA/KO/YUE) or **Whisper** (99 languages) | 12 built-in presets (ZH, EN, JA, KO, VI, TH, ID, FR, DE, ES, RU, AR) + **Follow System (59+ languages)** | English, 简体中文 |
 
 ### ✨ What's New in v5.2.0
-- **Telegram `TinyASR · 30MB` Offline Engine (Apache 2.0)**: Ultra-lightweight ~30 MB quantized INT4 streaming speech-to-text with built-in Silero VAD & punctuation — now the recommended default offline engine on Android and available on macOS (`1.2 MB` native DMG, still zero virtual audio driver!).
+- **Telegram `TinyASR · 30MB` Offline Engine (Apache 2.0)**: Ultra-lightweight ~30 MB quantized INT4 streaming speech-to-text with built-in Silero VAD & punctuation — now the recommended default offline engine on Android and available on macOS (`1.2 MB` native DMG, still zero virtual audio driver!). *(Read the maker's note on X: [Why we integrated Telegram TinyASR](https://x.com/MagNornsX/status/2138065353209155720))*
 - **Simplified 3-Tab Minimalist UI**: Consolidated navigation into **Home · Notes · Settings**, moving Engines, Appearance, and About into clean collapsible cards.
 - **macOS Menu Bar Right-Click Menu**: Right-click the LiveSub menu bar icon to start/stop live subtitles, open the popover, or quit in one click.
 - **In-App Update Changelog Dialog**: View full release notes before updating on both Android & macOS. Christmas snowfall is now off by default (toggleable anytime in Settings).
@@ -162,10 +162,11 @@ Unlike microphone-only caption tools, LiveSub captures **internal system audio d
 
 **100% 开源（MIT）· 离线免费 · 无后端服务器 · 密钥与双语笔记仅存本地 · 零广告**
 
-### ❄️ v5.1.1 圣诞限定更新亮点
-- **全新 macOS 原生版上线（安装包仅 `762 KB`！）**：纯原生 Swift + SwiftUI + `ScreenCaptureKit` 打造，Apple 芯片零延迟同声字幕，**无需安装 BlackHole 等任何虚拟声卡**。
-- **🎄 圣诞雪花纷飞氛围**：主页与深色悬浮字幕弹窗均内置极简低功耗柔和雪花与六角冰晶粒子（不遮挡白字阅读，支持在「设置」页一键开关）。
-- **极简视觉与静音优化**：双端浮窗右下角升级为纯白线性矢量 `内录 ⇄ 麦克风` 热切胶囊，优化停顿静默提示与长句断句节奏，并内置应用内自动检测新版本提示。
+### ✨ v5.2.0 重磅更新亮点
+- **率先接入 Telegram `TinyASR · 30MB` 超轻量离线流式引擎（Apache 2.0）**：仅约 30 MB 极速下载、46 MB 极低内存，自带 Silero VAD 抗噪与自动标点——Android 端设为默认首推离线引擎，macOS 端默认内置 Apple 神经引擎并支持一键切换满速下载 TinyASR（`1.2 MB` 原生 `.dmg`，依然免装任何虚拟声卡）。*（相关背景分享：[𝕏 关于 Telegram TinyASR 开源转 Apache 2.0 的帖子 ›](https://x.com/MagNornsX/status/2138065353209155720)）*
+- **极简 3-Tab 架构重构（主页 / 笔记 / 设置）**：将低频「引擎」收进设置页顶部折叠卡，干掉重复云端配置层，并加入新手防懵引导；外观与关于同样默认折叠收纳。
+- **Mac 菜单栏右键快捷菜单**：右键点击顶部 LiveSub 图标，直接一键启停字幕、打开面板或退出。
+- **新增应用内更新日志弹窗**：后续版本更新前可先查看完整更新要点；圣诞雪花改为默认关闭（设置中随时可开）。
 
 ### 💻 LiveSub for Mac（macOS 13+ Apple Silicon 原生版）
 - **极致轻量（`762 KB` `.dmg`）**：纯原生 Swift 编写，常驻 Mac 顶部菜单栏，不占 Dock 栏，点开即见极简黑白大圆钮 + 4-Tab 控制面板。
