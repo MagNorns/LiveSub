@@ -3,9 +3,8 @@ import AppKit
 
 enum MacTab: Int {
     case home = 0
-    case engines = 1
-    case notes = 2
-    case settings = 3
+    case notes = 1
+    case settings = 2
 }
 
 @MainActor
@@ -15,15 +14,20 @@ final class PopoverUIState: ObservableObject {
     @Published var selectedNote: NoteSession? = nil
     @Published var copiedToast: Bool = false
     @Published var showWeChatTip: Bool = false
+    @Published var showEnginesSection: Bool = false
+    @Published var showHybridSection: Bool = false
+    @Published var showAppearanceSection: Bool = false
+    @Published var showAboutSection: Bool = false
 }
 
-/// 顶部菜单栏弹出的极简 Grok 黑白控制面板（4-Tab + 中央大圆钮 + 圣诞飘雪）
+/// 顶部菜单栏弹出的极简 Grok 黑白控制面板（4-Tab + 中央大圆钮 + 极简折叠）
 struct MenuPopoverView: View {
     @ObservedObject var settings = AppSettings.shared
     @ObservedObject var engine = LiveCaptureEngine.shared
     @ObservedObject var notes = NotesStore.shared
     @ObservedObject var ui = PopoverUIState.shared
     @ObservedObject var updater = MacUpdateManager.shared
+    @ObservedObject var tinyModels = TinyAsrModelManager.shared
 
     private let bgSurface = Color(red: 247/255, green: 247/255, blue: 248/255)
     private let obsidian = Color(red: 9/255, green: 9/255, blue: 11/255)
@@ -39,8 +43,6 @@ struct MenuPopoverView: View {
                 switch ui.selectedTab {
                 case .home:
                     homeTab(en: en)
-                case .engines:
-                    enginesTab(en: en)
                 case .notes:
                     notesTab(en: en)
                 case .settings:
@@ -51,10 +53,9 @@ struct MenuPopoverView: View {
 
             Divider()
 
-            // 底部 4-Tab 纯黑勾勒导航栏（与 Android 版一脉相承）
+            // 底部 3-Tab 纯黑勾勒极简导航栏（主页 · 笔记 · 设置）
             HStack(spacing: 0) {
                 navItem(tab: .home, outline: "house", solid: "house.fill", title: en ? "Home" : "主页")
-                navItem(tab: .engines, outline: "sparkles", solid: "sparkles", title: en ? "Engines" : "引擎")
                 navItem(tab: .notes, outline: "bookmark", solid: "bookmark.fill", title: en ? "Notes" : "笔记")
                 navItem(tab: .settings, outline: "gearshape", solid: "gearshape.fill", title: en ? "Settings" : "设置")
             }
@@ -218,8 +219,11 @@ struct MenuPopoverView: View {
                     .buttonStyle(.plain)
                 }
 
-                // 当前引擎胶囊
-                Button(action: { ui.selectedTab = .engines }) {
+                // 当前引擎胶囊（点击直达设置并自动展开引擎配置）
+                Button(action: {
+                    ui.showEnginesSection = true
+                    ui.selectedTab = .settings
+                }) {
                     HStack(spacing: 6) {
                         Text(settings.engineDisplayName)
                             .font(.system(size: 12.5, weight: .bold))
@@ -237,6 +241,11 @@ struct MenuPopoverView: View {
                 .buttonStyle(.plain)
                 .padding(.top, 22)
 
+                Text(en ? "Tap Start to capture system audio · Switch engine above" : "点击大圆钮直接内录 · 点上方胶囊可切换离线引擎")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                    .padding(.top, 8)
+
                 if let err = engine.errorMessage, !err.isEmpty {
                     Text(err)
                         .font(.system(size: 11))
@@ -251,108 +260,187 @@ struct MenuPopoverView: View {
         }
     }
 
-    // ==================== TAB 2: 引擎 ====================
-    private func enginesTab(en: Bool) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(en ? "Speech & Translation" : "语音与翻译引擎")
-                    .font(.system(size: 19, weight: .heavy))
-                    .foregroundColor(obsidian)
+    // ==================== 引擎配置折叠块（收进设置页） ====================
+    private func enginesAccordionCard(en: Bool) -> some View {
+        let isTiny = (settings.asrEngine == .tinyAsr)
+        let tinyReady = tinyModels.isReady(for: settings.sourceSpeechLang)
 
-                // 本地免费端侧引擎卡片
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(en ? "Apple Neural Engine ASR" : "Apple 本地神经引擎")
-                            .font(.system(size: 14, weight: .bold))
+        return VStack(alignment: .leading, spacing: 10) {
+            Button(action: {
+                withAnimation(.easeInOut(duration: 0.18)) { ui.showEnginesSection.toggle() }
+            }) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(en ? "Speech & AI Engines" : "语音与翻译引擎")
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundColor(obsidian)
-                        Spacer()
-                        Text(en ? "0 MB · Built-in" : "0 元 · 免下载")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(obsidian)
-                            .cornerRadius(7)
+                        Text(settings.engineDisplayName)
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
                     }
-                    Text(en ? "On-device real-time streaming speech recognition powered by Apple Silicon + zero-key instant translation." : "直接调用 Apple 芯片本地神经引擎流式转写，0 额外下载、毫秒级响应，搭配内置免 Key 多路极速翻译。")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(.secondary)
-
-                    Divider().padding(.vertical, 4)
-
-                    HStack {
-                        Text(en ? "Stream Spoken Language" : "主播原声语种")
-                            .font(.system(size: 12.5, weight: .semibold))
-                        Spacer()
-                        Picker("", selection: $settings.sourceSpeechLang) {
-                            ForEach(SourceSpeechLang.allCases) { lang in
-                                Text(lang.label(en)).tag(lang)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 155)
-                    }
+                    Spacer()
+                    Image(systemName: ui.showEnginesSection ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.gray)
                 }
-                .padding(14)
-                .background(Color.white)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(obsidian, lineWidth: 1.4))
-                .cornerRadius(16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
-                // 混合润色模式卡片
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(isOn: $settings.hybridCloudPolish) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(en ? "Hybrid Cloud Polish (Save 95%)" : "混合润色模式（省 95% 费用）")
-                                .font(.system(size: 13.5, weight: .bold))
-                            Text(en ? "Free local ASR + cloud LLM polishing" : "本地免费转文字 + 指定云端大模型口语润色")
+            if ui.showEnginesSection {
+                Divider()
+                HStack(spacing: 6) {
+                    enginePill(
+                        title: en ? "Apple Neural" : "Apple 神经引擎",
+                        badge: en ? "Default" : "默认内置",
+                        active: !isTiny
+                    ) { settings.asrEngine = .appleNeural }
+
+                    enginePill(
+                        title: "TinyASR · 30MB",
+                        badge: en ? "Offline" : "超轻离线",
+                        active: isTiny
+                    ) { settings.asrEngine = .tinyAsr }
+                }
+
+                HStack {
+                    Text(en ? "Spoken Language" : "原声语种")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(obsidian)
+                    Spacer()
+                    Picker("", selection: $settings.sourceSpeechLang) {
+                        ForEach(SourceSpeechLang.allCases) { lang in
+                            Text(lang.label(en)).tag(lang)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 150)
+                }
+
+                if isTiny {
+                    if tinyModels.isDownloading {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ProgressView(value: tinyModels.downloadProgress)
+                                .tint(obsidian)
+                            Text(tinyModels.downloadStatus)
                                 .font(.system(size: 11))
                                 .foregroundColor(.secondary)
                         }
+                    } else if tinyReady {
+                        HStack {
+                            Text(en ? "✓ \(settings.sourceSpeechLang.tinyAsrModelPackName) Ready" : "✓ \(settings.sourceSpeechLang.tinyAsrModelPackName) 已就绪")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(Color(red: 16/255, green: 185/255, blue: 129/255))
+                            Spacer()
+                            Button(en ? "Delete" : "删除") {
+                                tinyModels.deleteModel(for: settings.sourceSpeechLang)
+                            }
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                            .buttonStyle(.plain)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Text(en ? "Offline streaming (\(settings.sourceSpeechLang.tinyAsrSizeLabel))" : "离线流式模型（\(settings.sourceSpeechLang.tinyAsrSizeLabel)）")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(action: {
+                                Task { _ = await tinyModels.downloadModel(for: settings.sourceSpeechLang, isEnglishUi: en) }
+                            }) {
+                                Text(en ? "Download" : "一键下载")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(obsidian)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if let err = tinyModels.lastError, !err.isEmpty {
+                            Text(err)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(.red)
+                        }
                     }
+                } else {
+                    Text(en ? "Built-in Apple Silicon ASR · 0 MB extra download" : "Apple 芯片系统内置 · 0 MB 免下载即用")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Divider()
+
+                Toggle(en ? "Cloud AI Polish (BYOK)" : "云端大模型润色（可选）", isOn: $settings.hybridCloudPolish)
+                    .font(.system(size: 12, weight: .semibold))
                     .toggleStyle(.switch)
 
-                    if settings.hybridCloudPolish {
-                        Divider()
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(CloudProvider.allCases) { p in
-                                    Button(action: { settings.switchCloudProvider(p) }) {
-                                        Text(p.displayName)
-                                            .font(.system(size: 11.5, weight: .bold))
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                            .foregroundColor(settings.cloudProvider == p ? .white : obsidian)
-                                            .padding(.horizontal, 11)
-                                            .padding(.vertical, 5)
-                                            .background(settings.cloudProvider == p ? obsidian : Color(red: 244/255, green: 244/255, blue: 245/255))
-                                            .clipShape(Capsule())
-                                    }
-                                    .buttonStyle(.plain)
+                if settings.hybridCloudPolish {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(CloudProvider.allCases) { p in
+                                Button(action: { settings.switchCloudProvider(p) }) {
+                                    Text(p.displayName)
+                                        .font(.system(size: 11, weight: .bold))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .foregroundColor(settings.cloudProvider == p ? .white : obsidian)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(settings.cloudProvider == p ? obsidian : Color(red: 244/255, green: 244/255, blue: 245/255))
+                                        .clipShape(Capsule())
                                 }
+                                .buttonStyle(.plain)
                             }
-                            .padding(.vertical, 1)
                         }
-
-                        SecureField("\(settings.cloudProvider.displayName) API Key", text: $settings.apiKey)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12))
-
-                        TextField("Base URL", text: $settings.baseUrl)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12))
-
-                        TextField(en ? "Model Name" : "模型名称", text: $settings.modelName)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12))
                     }
+
+                    SecureField("\(settings.cloudProvider.displayName) API Key", text: $settings.apiKey)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+
+                    TextField("Base URL", text: $settings.baseUrl)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+
+                    TextField(en ? "Model Name" : "模型名称", text: $settings.modelName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
                 }
-                .padding(14)
-                .background(Color.white)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(borderSubtle, lineWidth: 1))
-                .cornerRadius(16)
             }
-            .padding(16)
         }
+        .padding(14)
+        .background(Color.white)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(borderSubtle, lineWidth: 1))
+        .cornerRadius(16)
+    }
+
+    private func enginePill(title: String, badge: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(badge)
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(active ? obsidian : .secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(active ? Color.white : Color(red: 244/255, green: 244/255, blue: 245/255))
+                        .cornerRadius(5)
+                    Spacer()
+                }
+                Text(title)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(active ? .white : obsidian)
+                    .lineLimit(1)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(active ? obsidian : bgSurface)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(active ? obsidian : borderSubtle, lineWidth: 1))
+            .cornerRadius(12)
+        }
+        .buttonStyle(.plain)
     }
 
     // ==================== TAB 3: 笔记 ====================
@@ -450,44 +538,36 @@ struct MenuPopoverView: View {
                         Spacer()
                     } else {
                         ScrollView {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 6) {
                                 ForEach(notes.sessions) { session in
                                     Button(action: { ui.selectedNote = session }) {
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            HStack {
+                                        HStack(spacing: 8) {
+                                            VStack(alignment: .leading, spacing: 2) {
                                                 Text(session.title)
-                                                    .font(.system(size: 13.5, weight: .bold))
+                                                    .font(.system(size: 13, weight: .bold))
                                                     .foregroundColor(obsidian)
-                                                Spacer()
-                                                Button(action: { notes.deleteSession(session.id) }) {
-                                                    Image(systemName: "trash")
-                                                        .font(.system(size: 11))
-                                                        .foregroundColor(.gray)
-                                                }
-                                                .buttonStyle(.plain)
-                                            }
-                                            Text(session.entries.first?.translated ?? "")
-                                                .font(.system(size: 12))
-                                                .foregroundColor(.secondary)
-                                                .lineLimit(2)
-                                            HStack {
-                                                Text(session.engine)
-                                                    .font(.system(size: 10.5, weight: .semibold))
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(Color(red: 244/255, green: 244/255, blue: 245/255))
-                                                    .cornerRadius(5)
-                                                Spacer()
-                                                Text(en ? "\(session.entries.count) lines" : "共 \(session.entries.count) 句")
+                                                    .lineLimit(1)
+                                                Text("\(session.engine) · \(en ? "\(session.entries.count) lines" : "共 \(session.entries.count) 句")")
                                                     .font(.system(size: 10.5))
+                                                    .foregroundColor(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                            Spacer()
+                                            Button(action: { notes.deleteSession(session.id) }) {
+                                                Image(systemName: "trash")
+                                                    .font(.system(size: 11))
                                                     .foregroundColor(.gray)
                                             }
+                                            .buttonStyle(.plain)
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundColor(.gray)
                                         }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(12)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 10)
                                         .background(Color.white)
-                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(borderSubtle, lineWidth: 1))
-                                        .cornerRadius(14)
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderSubtle, lineWidth: 1))
+                                        .cornerRadius(12)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -501,14 +581,18 @@ struct MenuPopoverView: View {
         }
     }
 
-    // ==================== TAB 4: 设置 ====================
+    // ==================== TAB 3: 设置（引擎 + 偏好 + 外观 + 关于 极简折叠版） ====================
     private func settingsTab(en: Bool) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(en ? "Settings & About" : "偏好与关于")
-                    .font(.system(size: 19, weight: .heavy))
+            VStack(alignment: .leading, spacing: 10) {
+                Text(en ? "Settings" : "设置")
+                    .font(.system(size: 18, weight: .heavy))
                     .foregroundColor(obsidian)
 
+                // 1. 语音与翻译引擎（默认收起，点主页胶囊自动展开）
+                enginesAccordionCard(en: en)
+
+                // 2. 核心偏好卡片（始终露出）
                 VStack(alignment: .leading, spacing: 10) {
                     Picker(en ? "Audio Source" : "音源捕获", selection: $settings.audioSource) {
                         ForEach(AudioSourceMode.allCases, id: \.self) { m in
@@ -528,13 +612,7 @@ struct MenuPopoverView: View {
 
                     Divider()
 
-                    Toggle(en ? "Bilingual (Original + Translation)" : "双语显示（原文 + 译文）", isOn: $settings.bilingual)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .toggleStyle(.switch)
-
-                    Divider()
-
-                    Toggle(en ? "❄️ Christmas Snowfall" : "❄️ 圣诞雪花氛围", isOn: $settings.christmasSnowEnabled)
+                    Toggle(en ? "Bilingual Subtitles" : "双语显示（原文 + 译文）", isOn: $settings.bilingual)
                         .font(.system(size: 12.5, weight: .semibold))
                         .toggleStyle(.switch)
                 }
@@ -543,110 +621,168 @@ struct MenuPopoverView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(borderSubtle, lineWidth: 1))
                 .cornerRadius(16)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(en ? "Font Size" : "字幕字号").font(.system(size: 12.5, weight: .semibold))
-                        Spacer()
-                        Text("\(Int(settings.fontSize)) pt").font(.system(size: 12, weight: .bold))
+                // 可折叠：浮窗外观与特效（默认收起）
+                VStack(alignment: .leading, spacing: 10) {
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.18)) { ui.showAppearanceSection.toggle() }
+                    }) {
+                        HStack {
+                            Text(en ? "Overlay Style & Effects" : "浮窗外观与特效")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(obsidian)
+                            Spacer()
+                            Text("\(Int(settings.fontSize))pt · \(Int(settings.opacityPercent))%")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            Image(systemName: ui.showAppearanceSection ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.gray)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    Slider(value: $settings.fontSize, in: 13...28, step: 1)
+                    .buttonStyle(.plain)
 
-                    HStack {
-                        Text(en ? "Background Opacity" : "浮窗不透明度").font(.system(size: 12.5, weight: .semibold))
-                        Spacer()
-                        Text("\(Int(settings.opacityPercent)) %").font(.system(size: 12, weight: .bold))
+                    if ui.showAppearanceSection {
+                        Divider()
+                        HStack {
+                            Text(en ? "Font Size" : "字幕字号").font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                            Text("\(Int(settings.fontSize)) pt").font(.system(size: 12, weight: .bold))
+                        }
+                        Slider(value: $settings.fontSize, in: 13...28, step: 1)
+
+                        HStack {
+                            Text(en ? "Background Opacity" : "浮窗不透明度").font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                            Text("\(Int(settings.opacityPercent)) %").font(.system(size: 12, weight: .bold))
+                        }
+                        Slider(value: $settings.opacityPercent, in: 30...95, step: 5)
+
+                        Divider()
+
+                        Toggle(en ? "❄️ Christmas Snowfall" : "❄️ 圣诞雪花氛围", isOn: $settings.christmasSnowEnabled)
+                            .font(.system(size: 12, weight: .semibold))
+                            .toggleStyle(.switch)
                     }
-                    Slider(value: $settings.opacityPercent, in: 30...95, step: 5)
                 }
                 .padding(14)
                 .background(Color.white)
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(borderSubtle, lineWidth: 1))
                 .cornerRadius(16)
 
-                VStack(spacing: 6) {
-                    Text("LiveSub for Mac v5.1.1")
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundColor(obsidian)
-                    Text(en ? "100% Open Source · Data Stored Locally" : "完全开源 · 密钥与双语笔记仅存本地")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                    HStack(spacing: 10) {
-                        Button("𝕏 @MagNornsX") {
-                            if let u = URL(string: "https://x.com/MagNornsX") { NSWorkspace.shared.open(u) }
-                        }
-                        .font(.system(size: 11.5, weight: .bold))
-                        .buttonStyle(.bordered)
-
-                        Button("GitHub · LiveSub") {
-                            if let u = URL(string: "https://github.com/MagNorns/LiveSub") { NSWorkspace.shared.open(u) }
-                        }
-                        .font(.system(size: 11.5, weight: .bold))
-                        .buttonStyle(.bordered)
-                    }
-                    .padding(.top, 4)
-
-                    if !en {
-                        Button(ui.showWeChatTip ? "收起赞赏码" : "请作者喝杯咖啡") {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                ui.showWeChatTip.toggle()
+                // 可折叠：关于与更新（默认收起）
+                VStack(alignment: .leading, spacing: 10) {
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.18)) { ui.showAboutSection.toggle() }
+                    }) {
+                        HStack {
+                            Text("LiveSub for Mac v5.2.0")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(obsidian)
+                            Spacer()
+                            if updater.availableUpdate != nil {
+                                Text(en ? "Update" : "有更新")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(obsidian)
+                                    .cornerRadius(5)
                             }
+                            Image(systemName: ui.showAboutSection ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.gray)
                         }
-                        .font(.system(size: 11.5, weight: .bold))
-                        .buttonStyle(.bordered)
-                        .padding(.top, 2)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
 
-                        if ui.showWeChatTip {
-                            VStack(spacing: 8) {
-                                Text("LiveSub 永久开源免费、无广告无后台。如果它帮你听懂了一场外语直播，欢迎微信扫码请作者喝杯咖啡（帮我攒 $99 苹果年费，早日上线苹果公证与 iOS 版！）")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.secondary)
-                                    .multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
+                    if ui.showAboutSection {
+                        Divider()
+                        VStack(spacing: 8) {
+                            Text(en ? "100% Open Source · Data Stored Locally" : "完全开源 · 密钥与双语笔记仅存本地")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
 
-                                if let qrUrl = Bundle.main.url(forResource: "wechat_tip", withExtension: "jpg"),
-                                   let nsImg = NSImage(contentsOf: qrUrl) {
-                                    Image(nsImage: nsImg)
-                                        .resizable()
-                                        .interpolation(.high)
-                                        .scaledToFit()
-                                        .frame(width: 176, height: 176)
-                                        .cornerRadius(12)
-                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderSubtle, lineWidth: 1))
+                            HStack(spacing: 10) {
+                                Button("𝕏 @MagNornsX") {
+                                    if let u = URL(string: "https://x.com/MagNornsX") { NSWorkspace.shared.open(u) }
+                                }
+                                .font(.system(size: 11.5, weight: .bold))
+                                .buttonStyle(.bordered)
+
+                                Button("GitHub · LiveSub") {
+                                    if let u = URL(string: "https://github.com/MagNorns/LiveSub") { NSWorkspace.shared.open(u) }
+                                }
+                                .font(.system(size: 11.5, weight: .bold))
+                                .buttonStyle(.bordered)
+                            }
+
+                            if !en {
+                                Button(ui.showWeChatTip ? "收起赞赏码" : "请作者喝杯咖啡") {
+                                    withAnimation(.easeInOut(duration: 0.2)) { ui.showWeChatTip.toggle() }
+                                }
+                                .font(.system(size: 11.5, weight: .bold))
+                                .buttonStyle(.bordered)
+
+                                if ui.showWeChatTip {
+                                    VStack(spacing: 8) {
+                                        Text("LiveSub 永久开源免费、无广告无后台。欢迎微信扫码请作者喝杯咖啡！")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.secondary)
+                                            .multilineTextAlignment(.center)
+                                        if let qrUrl = Bundle.main.url(forResource: "wechat_tip", withExtension: "jpg"),
+                                           let nsImg = NSImage(contentsOf: qrUrl) {
+                                            Image(nsImage: nsImg)
+                                                .resizable()
+                                                .interpolation(.high)
+                                                .scaledToFit()
+                                                .frame(width: 168, height: 168)
+                                                .cornerRadius(12)
+                                        }
+                                    }
+                                    .padding(10)
+                                    .background(bgSurface)
+                                    .cornerRadius(12)
                                 }
                             }
-                            .padding(12)
-                            .background(bgSurface)
-                            .cornerRadius(12)
-                            .padding(.top, 4)
-                        }
-                    }
 
-                    HStack(spacing: 8) {
-                        Button(updater.isChecking ? (en ? "Checking..." : "检查中...") : (en ? "Check Update" : "检查更新")) {
-                            updater.checkForUpdates(manual: true)
-                        }
-                        .font(.system(size: 11, weight: .semibold))
-                        .buttonStyle(.bordered)
-                        .disabled(updater.isChecking)
+                            HStack(spacing: 8) {
+                                Button(updater.isChecking ? (en ? "Checking..." : "检查中...") : (en ? "Check Update" : "检查更新")) {
+                                    updater.checkForUpdates(manual: true)
+                                }
+                                .font(.system(size: 11, weight: .semibold))
+                                .buttonStyle(.bordered)
+                                .disabled(updater.isChecking)
 
-                        Button(en ? "Quit LiveSub" : "退出 LiveSub") {
-                            LiveCaptureEngine.shared.stop()
-                            NSApp.terminate(nil)
-                        }
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.red)
-                        .buttonStyle(.bordered)
-                    }
-                    .padding(.top, 4)
+                                Button(en ? "Quit LiveSub" : "退出 LiveSub") {
+                                    LiveCaptureEngine.shared.stop()
+                                    NSApp.terminate(nil)
+                                }
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.red)
+                                .buttonStyle(.bordered)
+                            }
 
-                    if let msg = updater.checkMessage {
-                        Text(msg)
-                            .font(.system(size: 10.5))
-                            .foregroundColor(.secondary)
-                            .padding(.top, 2)
+                            if let msg = updater.checkMessage {
+                                if updater.availableUpdate != nil {
+                                    Button(action: { updater.openUpdateDownload() }) {
+                                        Text("\(msg)  ›")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(obsidian)
+                                            .underline()
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    Text(msg)
+                                        .font(.system(size: 10.5))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(maxWidth: .infinity)
                 .padding(14)
                 .background(Color.white)
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(borderSubtle, lineWidth: 1))

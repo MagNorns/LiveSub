@@ -26,6 +26,12 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
 
+    // TinyASR 超轻量离线流式引擎桥接（16kHz Mono Float32）
+    private let tinyAsrQueue = DispatchQueue(label: "com.livesub.mac.tinyasr", qos: .userInitiated)
+    private nonisolated(unsafe) var tinyAsrSession: TinyAsrStreamingSession?
+    private nonisolated(unsafe) var tinyPcmAccum: [Float] = []
+    private var activeUsesTinyAsr = false
+
     // 线程安全桥接：在 audioQueue 内同步拷贝 CMSampleBuffer -> AVAudioPCMBuffer 并直接喂给识别器，避免异步释放失效
     private let reqLock = NSLock()
     private nonisolated(unsafe) var threadSafeRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -61,14 +67,20 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
         let en = settings.isEnglishUi
         statusText = en ? "Requesting permissions..." : "正在检查系统权限..."
 
-        // 1. 申请 Apple 语音识别权限
-        let speechAuth = await requestSpeechAuthorization()
-        guard speechAuth == .authorized else {
-            errorMessage = en
-                ? "Please enable Speech Recognition for LiveSub in System Settings → Privacy & Security."
-                : "请在「系统设置 → 隐私与安全性 → 语音识别」中勾选 LiveSub"
-            statusText = en ? "Permission needed" : "需要语音识别权限"
-            return
+        // 判断本次是否启用 TinyASR 离线流式引擎（若用户选了 TinyASR 且模型已下载则优先使用；未下载则无缝回退 Apple 内置引擎）
+        let useTiny = (settings.asrEngine == .tinyAsr) && TinyAsrModelManager.shared.isReady(for: settings.sourceSpeechLang)
+        activeUsesTinyAsr = useTiny
+
+        // 1. 仅当使用 Apple 神经引擎时需要申请系统语音识别权限（TinyASR 纯离线免此权限）
+        if !useTiny {
+            let speechAuth = await requestSpeechAuthorization()
+            guard speechAuth == .authorized else {
+                errorMessage = en
+                    ? "Please enable Speech Recognition for LiveSub in System Settings → Privacy & Security."
+                    : "请在「系统设置 → 隐私与安全性 → 语音识别」中勾选 LiveSub"
+                statusText = en ? "Permission needed" : "需要语音识别权限"
+                return
+            }
         }
 
         // 2. 启动音频采集（优先 macOS 原生 ScreenCaptureKit 系统内录，插有线/蓝牙耳机或电脑静音均可抓纯数字流！）
@@ -94,7 +106,9 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
 
         // 4. 启动流式端侧语音识别任务
         startRecognitionSession()
-        scheduleRecognitionCycle()
+        if !activeUsesTinyAsr {
+            scheduleRecognitionCycle()
+        }
     }
 
     func stop() {
@@ -230,6 +244,26 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
     private func startRecognitionSession() {
         stopRecognitionSession()
 
+        if activeUsesTinyAsr {
+            let lang = settings.sourceSpeechLang
+            let asrPath = TinyAsrModelManager.shared.modelFileURL(for: lang).path
+            let vadPath = TinyAsrModelManager.shared.vadFileURL().path
+            let langCode = lang.tinyAsrLangCode
+            do {
+                let s = try TinyAsrStreamingSession(asrPath: asrPath, vadPath: vadPath, langCode: langCode)
+                reqLock.lock()
+                tinyAsrSession = s
+                tinyPcmAccum.removeAll(keepingCapacity: true)
+                threadSafeActive = isRunning && !isPaused
+                threadSafeRequest = nil
+                reqLock.unlock()
+                return
+            } catch {
+                errorMessage = "TinyASR 启动失败，已回退系统引擎: \(error.localizedDescription)"
+                activeUsesTinyAsr = false
+            }
+        }
+
         let locale = Locale(identifier: settings.sourceSpeechLang.rawValue)
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
             errorMessage = settings.isEnglishUi
@@ -292,7 +326,19 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
     }
 
     private func stopRecognitionSession() {
-        setThreadSafeState(active: false, request: nil)
+        reqLock.lock()
+        threadSafeActive = false
+        threadSafeRequest = nil
+        let oldTiny = tinyAsrSession
+        tinyAsrSession = nil
+        tinyPcmAccum.removeAll(keepingCapacity: false)
+        reqLock.unlock()
+
+        if let oldTiny {
+            tinyAsrQueue.async {
+                oldTiny.close()
+            }
+        }
         recognitionRequest?.endAudio()
         recognitionRequest = nil
         recognitionTask?.cancel()
@@ -391,10 +437,40 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
         reqLock.lock()
         let active = threadSafeActive
         let req = threadSafeRequest
+        let tiny = tinyAsrSession
         reqLock.unlock()
 
-        guard active, let req else { return }
-        req.append(buffer)
+        guard active else { return }
+
+        if let req {
+            req.append(buffer)
+        } else if let tiny {
+            let samples16k = downsampleTo16kMono(buffer)
+            if !samples16k.isEmpty {
+                tinyAsrQueue.async { [weak self] in
+                    guard let self else { return }
+                    self.tinyPcmAccum.append(contentsOf: samples16k)
+                    // 每累计 ~200ms (3200 samples) 推一次流式引擎，低延迟高吞吐
+                    guard self.tinyPcmAccum.count >= 3200 else { return }
+                    let chunk = self.tinyPcmAccum
+                    self.tinyPcmAccum.removeAll(keepingCapacity: true)
+                    let (commits, interim) = tiny.push(pcm16k: chunk)
+                    if !commits.isEmpty || interim != nil {
+                        Task { @MainActor in
+                            guard self.isRunning else { return }
+                            if let interim, !interim.isEmpty {
+                                self.liveInterimText = interim
+                            }
+                            for line in commits {
+                                self.commitDelta(line, newCommittedLength: 0)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            return
+        }
 
         // 轻量检测是否有音频能量，每 0.6 秒刷新一次信号指示
         let now = Date().timeIntervalSinceReferenceDate
@@ -407,6 +483,31 @@ final class LiveCaptureEngine: NSObject, ObservableObject {
                 }
             }
         }
+    }
+
+    /// 将任意采样率/声道的 Float32 AVAudioPCMBuffer 快速降采样混音为 16kHz Mono Float32（供 TinyASR 使用）
+    private nonisolated func downsampleTo16kMono(_ buffer: AVAudioPCMBuffer) -> [Float] {
+        let frames = Int(buffer.frameLength)
+        guard frames > 0, let channelData = buffer.floatChannelData else { return [] }
+        let srcRate = buffer.format.sampleRate
+        let channels = Int(buffer.format.channelCount)
+        guard srcRate > 0, channels > 0 else { return [] }
+
+        let ratio = srcRate / 16000.0
+        let outCount = max(1, Int(Double(frames) / ratio))
+        var out = [Float](repeating: 0, count: outCount)
+        let ch0 = channelData[0]
+        let ch1 = channels > 1 ? channelData[1] : nil
+
+        for i in 0..<outCount {
+            let srcIdx = min(frames - 1, Int(Double(i) * ratio))
+            if let ch1 {
+                out[i] = (ch0[srcIdx] + ch1[srcIdx]) * 0.5
+            } else {
+                out[i] = ch0[srcIdx]
+            }
+        }
+        return out
     }
 
     private nonisolated func hasEnergy(in buffer: AVAudioPCMBuffer) -> Bool {

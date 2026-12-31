@@ -63,6 +63,10 @@ class MainActivity : AppCompatActivity() {
 
     private var isUpdatingProviderUi = false
     private val downloadingModels = mutableSetOf<String>()
+    private var showEnginesSection = false
+    private var showMoreLocalModels = false
+    private var showAppearanceSection = false
+    private var showAboutSection = false
 
     private val embeddedSessions = mutableListOf<TranscriptSession>()
     private lateinit var notesAdapter: EmbeddedSessionAdapter
@@ -159,6 +163,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
+        // 平滑兼容老版本纯云端用户：保留其已填 API Key/URL/模型，无缝切到统一单层引擎界面
+        if (prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
+            val legacyCloud = prefs.selectedProvider
+            prefs.hybridCloudProvider = legacyCloud
+            if (prefs.getApiKey(legacyCloud).isNotBlank()) {
+                prefs.localHybridUseCloudTranslate = true
+            }
+            prefs.selectedProvider = ApiProvider.LOCAL_FREE
+        }
         selectProviderChip(prefs.selectedProvider)
         refreshProviderFields(prefs.selectedProvider)
 
@@ -228,7 +241,9 @@ class MainActivity : AppCompatActivity() {
         binding.rbOnlyChinese.text = if (en) "Translation Only" else "仅显示译文"
         binding.rbBilingual.text = if (en) "Bilingual (Orig + Trans)" else "原文 + 译文双语"
 
-        binding.tvAppearanceTitle.text = if (en) "Overlay Style (Live Preview)" else "悬浮窗外观（实时预览）"
+        binding.tvAppearanceTitle.text = if (en) "Overlay Style & Effects" else "悬浮窗外观与特效"
+        binding.tvAboutTitle.text = if (en) "About LiveSub v5.2.0" else "关于 LiveSub v5.2.0"
+        binding.tvMoreModelsLabel.text = if (en) "More Offline Models (SenseVoice / Whisper)" else "更多离线模型（SenseVoice / Whisper）"
         binding.tvSnowTitle.text = if (en) "❄️ Christmas Snowfall" else "❄️ 圣诞雪花氛围"
         binding.tvSnowSub.text = if (en) "Subtle drifting snow on Home & subtitle overlay" else "主页与悬浮窗柔和飘雪（极低功耗）"
         binding.tvPreviewCurr.text = if (en) "Welcome to the live stream, can you hear me?" else "欢迎来到直播间，大家听得清吗？"
@@ -267,9 +282,8 @@ class MainActivity : AppCompatActivity() {
             "开启悬浮翻译后，每一句识别与翻译的双语内容\n都会自动整理成笔记保存在这里"
         }
 
-        // 4-Tab 底栏文案
+        // 3-Tab 底栏文案
         binding.bottomNav.menu.findItem(R.id.nav_dashboard)?.title = if (en) "Home" else "主页"
-        binding.bottomNav.menu.findItem(R.id.nav_models)?.title = if (en) "Engines" else "引擎"
         binding.bottomNav.menu.findItem(R.id.nav_notes)?.title = if (en) "Notes" else "笔记"
         binding.bottomNav.menu.findItem(R.id.nav_settings)?.title = if (en) "Settings" else "设置"
 
@@ -369,25 +383,34 @@ class MainActivity : AppCompatActivity() {
         val en = prefs.isEnglishUi
         val enabled = prefs.localHybridUseCloudTranslate
         binding.layoutHybridSelector.visibility = if (enabled) View.VISIBLE else View.GONE
+        binding.layoutCloudConfig.visibility = if (enabled) View.VISIBLE else View.GONE
         if (!enabled) return
 
         val chosen = prefs.hybridCloudProvider
+        isUpdatingProviderUi = true
+        binding.tilApiKey.hint = "${chosen.label(en)} API Key"
+        binding.etApiKey.setText(prefs.getApiKey(chosen))
+        binding.etBaseUrl.setText(prefs.getBaseUrl(chosen))
+        binding.etModel.setText(prefs.getModel(chosen))
+        binding.etPrompt.setText(prefs.systemPrompt)
+        isUpdatingProviderUi = false
+
         val key = prefs.getApiKey(chosen)
         val modelName = prefs.getModel(chosen)
         if (key.isNotBlank()) {
             binding.tvHybridStatus.text = if (en) {
-                "✓ Ready: polishing with ${chosen.label(true)} ($modelName)"
+                "✓ Active: polishing with ${chosen.label(true)} ($modelName)"
             } else {
-                "✓ 已就绪：将使用 ${chosen.label(false)} ($modelName) 润色译文"
+                "✓ 已生效：当前使用 ${chosen.label(false)} ($modelName) 润色译文"
             }
             binding.tvHybridStatus.setTextColor(ContextCompat.getColor(this, R.color.status_active))
         } else {
             binding.tvHybridStatus.text = if (en) {
-                "⚠ Missing ${chosen.label(true)} API Key — switch to ${chosen.label(true)} tab above"
+                "Enter your ${chosen.label(true)} API Key below"
             } else {
-                "⚠ 尚未填写 ${chosen.label(false)} 的 API Key，请先切换到上方「${chosen.label(false)}」标签填写"
+                "请在下方填入 ${chosen.label(false)} 的 API Key"
             }
-            binding.tvHybridStatus.setTextColor(ContextCompat.getColor(this, R.color.error_red))
+            binding.tvHybridStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
         }
     }
 
@@ -420,6 +443,14 @@ class MainActivity : AppCompatActivity() {
             baseTitle
         }
         binding.tvHomeEngine.text = pillText
+        binding.tvEnginesSub.text = pillText
+
+        val needsDownload = (provider == ApiProvider.LOCAL_FREE) && !localModelManager.isDownloaded(LocalModelCatalog.findById(prefs.selectedLocalModelId))
+        binding.tvHomeGuideHint.text = if (needsDownload) {
+            if (en) "First time? Tap the pill above to download 30MB offline engine" else "首次使用请点上方胶囊下载 30MB 离线引擎"
+        } else {
+            if (en) "Tap Start to capture audio · Tap pill to switch engine" else "点击大圆钮直接内录 · 点上方胶囊切换引擎"
+        }
 
         if (CaptureService.isRunning) {
             binding.orbRingMid.setBackgroundResource(R.drawable.bg_orb_ring_active)
@@ -435,16 +466,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderLocalModelCards() {
-        val container = binding.llLocalModelCards
-        container.removeAllViews()
+        val primaryContainer = binding.llLocalModelCards
+        val extraContainer = binding.llExtraLocalModelCards
+        primaryContainer.removeAllViews()
+        extraContainer.removeAllViews()
 
         val selectedId = prefs.selectedLocalModelId
         val inflater = LayoutInflater.from(this)
 
-        for (spec in LocalModelCatalog.models) {
-            val cardBinding = ItemLocalModelCardBinding.inflate(inflater, container, false)
+        // 首屏仅展示当前选中或首推模型，其余收进“更多离线模型”折叠区，保持视觉极简
+        val primarySpec = LocalModelCatalog.findById(selectedId)
+        val primaryBinding = ItemLocalModelCardBinding.inflate(inflater, primaryContainer, false)
+        bindModelCard(primaryBinding, primarySpec, selectedId)
+        primaryContainer.addView(primaryBinding.root)
+
+        val extraModels = LocalModelCatalog.models.filter { it.id != primarySpec.id }
+        binding.rowMoreLocalModels.visibility = if (extraModels.isEmpty()) View.GONE else View.VISIBLE
+        binding.llExtraLocalModelCards.visibility = if (showMoreLocalModels && extraModels.isNotEmpty()) View.VISIBLE else View.GONE
+        binding.tvMoreModelsArrow.text = if (showMoreLocalModels) "▴" else "▾"
+
+        for (spec in extraModels) {
+            val cardBinding = ItemLocalModelCardBinding.inflate(inflater, extraContainer, false)
             bindModelCard(cardBinding, spec, selectedId)
-            container.addView(cardBinding.root)
+            extraContainer.addView(cardBinding.root)
         }
     }
 
@@ -598,17 +642,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openEngineSettings() {
+        showEnginesSection = true
+        applyEnginesAccordionState()
+        binding.bottomNav.selectedItemId = R.id.nav_settings
+        binding.tabSettings.post { binding.tabSettings.smoothScrollTo(0, 0) }
+    }
+
+    private fun applyEnginesAccordionState() {
+        binding.bodyEnginesAccordion.visibility = if (showEnginesSection) View.VISIBLE else View.GONE
+        binding.tvEnginesArrow.text = if (showEnginesSection) "▴" else "▾"
+    }
+
     private fun switchTab(tabId: Int) {
         binding.tabDashboard.visibility = if (tabId == R.id.nav_dashboard) View.VISIBLE else View.GONE
-        binding.tabModels.visibility = if (tabId == R.id.nav_models) View.VISIBLE else View.GONE
         binding.tabNotes.visibility = if (tabId == R.id.nav_notes) View.VISIBLE else View.GONE
         binding.tabSettings.visibility = if (tabId == R.id.nav_settings) View.VISIBLE else View.GONE
 
         when (tabId) {
             R.id.nav_dashboard -> updateOrbAndEngineStatus()
             R.id.nav_notes -> loadEmbeddedNotes()
-            R.id.nav_models -> refreshHybridUi()
-            R.id.nav_settings -> updateMiniPreview()
+            R.id.nav_settings -> {
+                // 若尚未下载任何本地模型，进设置时自动展开引擎区方便新手引导
+                if (prefs.selectedProvider == ApiProvider.LOCAL_FREE &&
+                    !localModelManager.isDownloaded(LocalModelCatalog.findById(prefs.selectedLocalModelId))
+                ) {
+                    showEnginesSection = true
+                }
+                applyEnginesAccordionState()
+                refreshHybridUi()
+                updateMiniPreview()
+            }
         }
     }
 
@@ -649,7 +713,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.pillCurrentEngine.setOnClickListener {
-            binding.bottomNav.selectedItemId = R.id.nav_models
+            openEngineSettings()
         }
 
         binding.chipGroupProvider.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -693,18 +757,31 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.etApiKey.doAfterTextChanged {
-            if (!isUpdatingProviderUi && prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
-                prefs.apiKey = it?.toString() ?: ""
+            if (!isUpdatingProviderUi) {
+                val targetProv = if (prefs.selectedProvider == ApiProvider.LOCAL_FREE) prefs.hybridCloudProvider else prefs.selectedProvider
+                prefs.setApiKey(targetProv, it?.toString() ?: "")
+                if (prefs.selectedProvider == ApiProvider.LOCAL_FREE) {
+                    val key = prefs.getApiKey(targetProv)
+                    val en = prefs.isEnglishUi
+                    binding.tvHybridStatus.text = if (key.isNotBlank()) {
+                        if (en) "✓ Active: polishing with ${targetProv.label(true)}" else "✓ 已生效：当前使用 ${targetProv.label(false)} 润色译文"
+                    } else {
+                        if (en) "Enter your ${targetProv.label(true)} API Key below" else "请在下方填入 ${targetProv.label(false)} 的 API Key"
+                    }
+                    binding.tvHybridStatus.setTextColor(ContextCompat.getColor(this, if (key.isNotBlank()) R.color.status_active else R.color.text_secondary))
+                }
             }
         }
         binding.etBaseUrl.doAfterTextChanged {
-            if (!isUpdatingProviderUi && prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
-                prefs.baseUrl = it?.toString() ?: ""
+            if (!isUpdatingProviderUi) {
+                val targetProv = if (prefs.selectedProvider == ApiProvider.LOCAL_FREE) prefs.hybridCloudProvider else prefs.selectedProvider
+                prefs.setBaseUrl(targetProv, it?.toString() ?: "")
             }
         }
         binding.etModel.doAfterTextChanged {
-            if (!isUpdatingProviderUi && prefs.selectedProvider != ApiProvider.LOCAL_FREE) {
-                prefs.model = it?.toString() ?: ""
+            if (!isUpdatingProviderUi) {
+                val targetProv = if (prefs.selectedProvider == ApiProvider.LOCAL_FREE) prefs.hybridCloudProvider else prefs.selectedProvider
+                prefs.setModel(targetProv, it?.toString() ?: "")
                 updateOrbAndEngineStatus()
                 updateMiniPreview()
             }
@@ -745,6 +822,29 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startWorkflow()
             }
+        }
+
+        binding.headerEnginesAccordion.setOnClickListener {
+            showEnginesSection = !showEnginesSection
+            applyEnginesAccordionState()
+        }
+
+        binding.rowMoreLocalModels.setOnClickListener {
+            showMoreLocalModels = !showMoreLocalModels
+            binding.llExtraLocalModelCards.visibility = if (showMoreLocalModels) View.VISIBLE else View.GONE
+            binding.tvMoreModelsArrow.text = if (showMoreLocalModels) "▴" else "▾"
+        }
+
+        binding.headerAppearanceAccordion.setOnClickListener {
+            showAppearanceSection = !showAppearanceSection
+            binding.bodyAppearanceAccordion.visibility = if (showAppearanceSection) View.VISIBLE else View.GONE
+            binding.tvAppearanceArrow.text = if (showAppearanceSection) "▴" else "▾"
+        }
+
+        binding.headerAboutAccordion.setOnClickListener {
+            showAboutSection = !showAboutSection
+            binding.bodyAboutAccordion.visibility = if (showAboutSection) View.VISIBLE else View.GONE
+            binding.tvAboutArrow.text = if (showAboutSection) "▴" else "▾"
         }
 
         binding.btnDevX.setOnClickListener {
@@ -850,7 +950,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.selectedProvider = ApiProvider.LOCAL_FREE
                 selectProviderChip(ApiProvider.LOCAL_FREE)
                 refreshProviderFields(ApiProvider.LOCAL_FREE)
-                binding.bottomNav.selectedItemId = R.id.nav_models
+                openEngineSettings()
             }
             .setNegativeButton(if (en) "Cloud API Key" else "配置云端 API Key") { _, _ ->
                 if (prefs.selectedProvider == ApiProvider.LOCAL_FREE) {
@@ -858,7 +958,7 @@ class MainActivity : AppCompatActivity() {
                     selectProviderChip(ApiProvider.DEEPSEEK)
                     refreshProviderFields(ApiProvider.DEEPSEEK)
                 }
-                binding.bottomNav.selectedItemId = R.id.nav_models
+                openEngineSettings()
             }
             .show()
     }
@@ -876,10 +976,10 @@ class MainActivity : AppCompatActivity() {
                 val chosen = prefs.hybridCloudProvider
                 Toast.makeText(
                     this,
-                    if (en) "Hybrid mode requires ${chosen.label(true)} API Key" else "混合润色已指定 ${chosen.label(false)}，请先在「引擎」页填写其 API Key",
+                    if (en) "Hybrid mode requires ${chosen.label(true)} API Key" else "混合润色已指定 ${chosen.label(false)}，请先在设置中填写其 API Key",
                     Toast.LENGTH_LONG
                 ).show()
-                binding.bottomNav.selectedItemId = R.id.nav_models
+                openEngineSettings()
                 return
             }
         } else {
@@ -897,7 +997,7 @@ class MainActivity : AppCompatActivity() {
                     if (en) "Claude needs a DeepSeek or ChatGPT key for ASR" else "Claude 需借用 DeepSeek 或 ChatGPT 的 Key 进行语音识别，请先填写其中一个",
                     Toast.LENGTH_LONG
                 ).show()
-                binding.bottomNav.selectedItemId = R.id.nav_models
+                openEngineSettings()
                 return
             }
         }

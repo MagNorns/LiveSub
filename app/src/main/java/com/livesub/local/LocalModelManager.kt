@@ -9,6 +9,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
 
 /**
  * 本地模型文件管理器与高速断点/镜像下载器
@@ -83,8 +84,26 @@ class LocalModelManager(context: Context) {
                             onProgress(overallPct, "下载中 (${index + 1}/$totalFiles) $sizeInfo")
                         }
                         if (tmpFile.exists() && tmpFile.length() > 0L) {
-                            if (targetFile.exists()) targetFile.delete()
-                            tmpFile.renameTo(targetFile)
+                            if (fileSpec.hfPath.endsWith(".gz")) {
+                                onProgress(95, "解压模型 (${index + 1}/$totalFiles)...")
+                                val unpackTmp = File(dir, "${fileSpec.fileName}.unpack")
+                                try {
+                                    GZIPInputStream(tmpFile.inputStream().buffered()).use { gzin ->
+                                        unpackTmp.outputStream().buffered().use { out ->
+                                            gzin.copyTo(out, 32 * 1024)
+                                        }
+                                    }
+                                    tmpFile.delete()
+                                    if (targetFile.exists()) targetFile.delete()
+                                    unpackTmp.renameTo(targetFile)
+                                } catch (gzErr: Exception) {
+                                    unpackTmp.delete()
+                                    throw gzErr
+                                }
+                            } else {
+                                if (targetFile.exists()) targetFile.delete()
+                                tmpFile.renameTo(targetFile)
+                            }
                             downloaded = true
                             break
                         }

@@ -13,6 +13,18 @@ enum AudioSourceMode: String, CaseIterable, Codable {
     }
 }
 
+enum MacAsrEngine: String, CaseIterable, Codable {
+    case tinyAsr
+    case appleNeural
+
+    func label(_ en: Bool) -> String {
+        switch self {
+        case .tinyAsr: return en ? "TinyASR (~30 MB)" : "TinyASR（~30MB 离线）"
+        case .appleNeural: return en ? "Apple Neural (Built-in)" : "Apple 神经引擎（内置）"
+        }
+    }
+}
+
 enum SourceSpeechLang: String, CaseIterable, Identifiable, Codable {
     case enUS = "en-US"
     case jaJP = "ja-JP"
@@ -23,6 +35,38 @@ enum SourceSpeechLang: String, CaseIterable, Identifiable, Codable {
     case esES = "es-ES"
 
     var id: String { rawValue }
+
+    var tinyAsrLangCode: String {
+        switch self {
+        case .enUS: return "en"
+        case .jaJP: return "ja"
+        case .koKR: return "ko"
+        case .zhCN: return "zh"
+        case .frFR: return "fr"
+        case .deDE: return "de"
+        case .esES: return "es"
+        }
+    }
+
+    var tinyAsrModelPackName: String {
+        switch self {
+        case .enUS, .esES: return "en-es-it-pt.tzf"
+        case .jaJP: return "ja.tzf"
+        case .koKR: return "ko.tzf"
+        case .zhCN: return "zh.tzf"
+        case .frFR, .deDE: return "fr-de.tzf"
+        }
+    }
+
+    var tinyAsrSizeLabel: String {
+        switch self {
+        case .enUS, .esES: return "~31 MB"
+        case .frFR, .deDE: return "~31 MB"
+        case .zhCN: return "~36 MB"
+        case .koKR: return "~36 MB"
+        case .jaJP: return "~37 MB"
+        }
+    }
 
     func label(_ en: Bool) -> String {
         switch self {
@@ -42,6 +86,7 @@ enum TargetLang: String, CaseIterable, Identifiable, Codable {
     case en = "en"
     case ja = "ja"
     case ko = "ko"
+    case vi = "vi"
     case zhTW = "zh-TW"
     case fr = "fr"
     case de = "de"
@@ -56,6 +101,7 @@ enum TargetLang: String, CaseIterable, Identifiable, Codable {
         case .en: return enUi ? "English" : "英语 (English)"
         case .ja: return enUi ? "Japanese" : "日语 (日本語)"
         case .ko: return enUi ? "Korean" : "韩语 (한국어)"
+        case .vi: return enUi ? "Vietnamese" : "越南语 (Tiếng Việt)"
         case .fr: return enUi ? "French" : "法语"
         case .de: return enUi ? "German" : "德语"
         case .es: return enUi ? "Spanish" : "西班牙语"
@@ -150,6 +196,9 @@ final class AppSettings: ObservableObject {
     @Published var opacityPercent: Double {
         didSet { UserDefaults.standard.set(opacityPercent, forKey: "mac_opacity") }
     }
+    @Published var asrEngine: MacAsrEngine {
+        didSet { UserDefaults.standard.set(asrEngine.rawValue, forKey: "mac_asr_engine") }
+    }
     @Published var christmasSnowEnabled: Bool {
         didSet { UserDefaults.standard.set(christmasSnowEnabled, forKey: "mac_xmas_snow") }
     }
@@ -178,7 +227,8 @@ final class AppSettings: ObservableObject {
         self.bilingual = d.object(forKey: "mac_bilingual") == nil ? false : d.bool(forKey: "mac_bilingual")
         self.fontSize = d.object(forKey: "mac_font_size") == nil ? 18.0 : d.double(forKey: "mac_font_size")
         self.opacityPercent = d.object(forKey: "mac_opacity") == nil ? 80.0 : d.double(forKey: "mac_opacity")
-        self.christmasSnowEnabled = d.object(forKey: "mac_xmas_snow") == nil ? true : d.bool(forKey: "mac_xmas_snow")
+        self.asrEngine = MacAsrEngine(rawValue: d.string(forKey: "mac_asr_engine") ?? "") ?? .appleNeural
+        self.christmasSnowEnabled = d.object(forKey: "mac_xmas_snow") == nil ? false : d.bool(forKey: "mac_xmas_snow")
         self.hybridCloudPolish = d.bool(forKey: "mac_hybrid_polish")
         let prov = CloudProvider(rawValue: d.string(forKey: "mac_cloud_provider") ?? "") ?? .deepseek
         self.cloudProvider = prov
@@ -196,7 +246,13 @@ final class AppSettings: ObservableObject {
     }
 
     var engineDisplayName: String {
-        let base = isEnglishUi ? "Apple Neural ASR" : "本地神经引擎"
+        let base: String
+        switch asrEngine {
+        case .tinyAsr:
+            base = isEnglishUi ? "TinyASR Offline" : "TinyASR 离线"
+        case .appleNeural:
+            base = isEnglishUi ? "Apple Neural ASR" : "本地神经引擎"
+        }
         if hybridCloudPolish && !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "\(base) + \(cloudProvider.displayName)"
         }

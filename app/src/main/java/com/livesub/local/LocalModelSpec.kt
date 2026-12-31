@@ -1,6 +1,7 @@
 package com.livesub.local
 
 enum class LocalAsrType {
+    TINY_ASR,
     SENSE_VOICE,
     WHISPER
 }
@@ -24,17 +25,44 @@ data class LocalModelSpec(
     val description: String,
     val descriptionEn: String,
     val engineType: LocalAsrType,
-    val files: List<ModelFileSpec>
+    val files: List<ModelFileSpec>,
+    val tinyAsrLangCode: String = "en"
 )
 
 object LocalModelCatalog {
     val models: List<LocalModelSpec> = listOf(
         LocalModelSpec(
+            id = "tinyasr_en",
+            name = "TinyASR · 30MB",
+            vendor = "Telegram TinyASR (Apache 2.0)",
+            badge = "超轻推荐",
+            badgeEn = "Recommended",
+            sizeLabel = "~32 MB",
+            ramLabel = "46MB 内存",
+            ramLabelEn = "46MB RAM",
+            languages = "英语 / 西 / 意 / 葡（内置 VAD + 标点）",
+            languagesEn = "EN / ES / IT / PT (Built-in VAD + Punct)",
+            description = "Telegram 开源超轻量离线引擎，仅 30MB 极速下载，自带标点与抗噪，听英文直播 / X Space 首选。",
+            descriptionEn = "Ultra-lightweight 30MB offline streaming ASR with punctuation & VAD — ideal for English livestreams.",
+            engineType = LocalAsrType.TINY_ASR,
+            tinyAsrLangCode = "en",
+            files = listOf(
+                ModelFileSpec(
+                    fileName = "en-es-it-pt.tzf",
+                    hfPath = "TelegramMessenger/TinyASR/resolve/main/models/en-es-it-pt.tzf.gz"
+                ),
+                ModelFileSpec(
+                    fileName = "silero_vad.onnx",
+                    hfPath = "TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz"
+                )
+            )
+        ),
+        LocalModelSpec(
             id = "sensevoice_small",
             name = "SenseVoice Small",
             vendor = "Alibaba FunAudioLLM",
-            badge = "全能推荐",
-            badgeEn = "Recommended",
+            badge = "亚洲多语",
+            badgeEn = "Asian Multi",
             sizeLabel = "~228 MB",
             ramLabel = "6GB+ 流畅",
             ramLabelEn = "6GB+ RAM",

@@ -14,8 +14,8 @@ struct MacUpdateInfo {
 final class MacUpdateManager: ObservableObject {
     static let shared = MacUpdateManager()
 
-    static let currentVersionCode = 11
-    static let currentVersionName = "5.1.1"
+    static let currentVersionCode = 12
+    static let currentVersionName = "5.2.0"
 
     @Published var availableUpdate: MacUpdateInfo? = nil
     @Published var isChecking = false

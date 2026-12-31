@@ -122,7 +122,7 @@ class PreferencesHelper(context: Context) {
         set(value) = prefs.edit().putInt(KEY_OPACITY, value).apply()
 
     var christmasSnowEnabled: Boolean
-        get() = prefs.getBoolean(KEY_CHRISTMAS_SNOW, true)
+        get() = prefs.getBoolean(KEY_CHRISTMAS_SNOW, false)
         set(value) = prefs.edit().putBoolean(KEY_CHRISTMAS_SNOW, value).apply()
 
     var overlayWidthDp: Int
@@ -134,7 +134,7 @@ class PreferencesHelper(context: Context) {
         set(value) = prefs.edit().putInt(KEY_OVERLAY_HEIGHT_DP, value).apply()
 
     var selectedLocalModelId: String
-        get() = prefs.getString(KEY_LOCAL_MODEL_ID, "sensevoice_small") ?: "sensevoice_small"
+        get() = prefs.getString(KEY_LOCAL_MODEL_ID, "tinyasr_en") ?: "tinyasr_en"
         set(value) = prefs.edit().putString(KEY_LOCAL_MODEL_ID, value).apply()
 
     var localHybridUseCloudTranslate: Boolean

@@ -48,13 +48,18 @@ extra = [render_icon(px) for px in (512, 256, 128, 64, 32, 16)]
 base.save(out_icns, format="ICNS", append_images=extra)
 PYEOF
 
-echo "🔨 Compiling LiveSubMac with swiftc..."
+echo "🔨 Compiling LiveSubMac with swiftc (+ TinyASR C-API)..."
+TINYASR_DIR="$SCRIPT_DIR/build/tinyasr"
 swiftc \
   -O \
   -swift-version 5 \
   -target arm64-apple-macosx13.0 \
   -module-cache-path /tmp/livesub_modcache \
   -parse-as-library \
+  -import-objc-header "$TINYASR_DIR/tinyasr.h" \
+  -L "$TINYASR_DIR" \
+  -ltinyasr \
+  -Xlinker -dead_strip \
   -framework AppKit \
   -framework SwiftUI \
   -framework ScreenCaptureKit \
@@ -63,6 +68,8 @@ swiftc \
   -framework CoreMedia \
   -o "$APP_DIR/Contents/MacOS/LiveSubMac" \
   "$SCRIPT_DIR"/Sources/LiveSubMac/*.swift
+
+strip -x "$APP_DIR/Contents/MacOS/LiveSubMac" || true
 
 chmod +x "$APP_DIR/Contents/MacOS/LiveSubMac"
 
@@ -92,9 +99,9 @@ cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>5.1.1</string>
+    <string>5.2.0</string>
     <key>CFBundleVersion</key>
-    <string>11</string>
+    <string>12</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>

@@ -37,6 +37,49 @@ if (!sherpaAarFile.exists() || sherpaAarFile.length() < 1024L * 1024L) {
     println("Downloaded Sherpa-ONNX AAR: ${sherpaAarFile.length()} bytes")
 }
 
+// 在 Linux CI (GitHub Actions) 上自动从 Apache 2.0 源码编译 TinyASR (arm64-v8a) 原生 JNI 库
+val tinyAsrSoFile = file("src/main/jniLibs/arm64-v8a/libtinyasr_jni.so")
+val ndkHome = System.getenv("ANDROID_NDK_LATEST_HOME") ?: System.getenv("ANDROID_NDK_HOME") ?: ""
+if (!tinyAsrSoFile.exists() && ndkHome.isNotEmpty() && System.getProperty("os.name").lowercase().contains("linux")) {
+    println("Building TinyASR native JNI library for arm64-v8a ...")
+    val srcDir = file("build/tinyasr_src")
+    if (!srcDir.exists()) {
+        srcDir.parentFile.mkdirs()
+        exec {
+            commandLine("git", "clone", "--depth", "1", "https://github.com/dkaraush/tinyasr.git", srcDir.absolutePath)
+        }
+    }
+    exec {
+        commandLine("rustup", "target", "add", "aarch64-linux-android")
+    }
+    val clangBin = "$ndkHome/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+    val arBin = "$ndkHome/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+    exec {
+        workingDir(srcDir)
+        environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", clangBin)
+        environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_AR", arBin)
+        commandLine("cargo", "build", "--release", "--features", "c-api", "--target", "aarch64-linux-android")
+    }
+    tinyAsrSoFile.parentFile.mkdirs()
+    val tinyStaticLib = file("${srcDir.absolutePath}/target/aarch64-linux-android/release/libtinyasr.a")
+    exec {
+        commandLine(
+            clangBin,
+            "-shared",
+            "-O2",
+            "-Wl,--gc-sections",
+            "-I${srcDir.absolutePath}/include",
+            file("tinyasr_jni/tinyasr_jni.c").absolutePath,
+            tinyStaticLib.absolutePath,
+            "-llog",
+            "-lm",
+            "-o",
+            tinyAsrSoFile.absolutePath
+        )
+    }
+    println("Built libtinyasr_jni.so: ${tinyAsrSoFile.length()} bytes")
+}
+
 android {
     namespace = "com.livesub"
     compileSdk = 34
@@ -45,8 +88,8 @@ android {
         applicationId = "com.livesub"
         minSdk = 29
         targetSdk = 34
-        versionCode = 11
-        versionName = "5.1.1"
+        versionCode = 12
+        versionName = "5.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
