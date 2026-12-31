@@ -120,44 +120,17 @@ final class TinyAsrModelManager: ObservableObject {
         to dest: URL,
         onProgress: @escaping @Sendable (Double, Double, Double) -> Void
     ) async throws {
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 120
-        req.setValue("LiveSub-Mac/5.2", forHTTPHeaderField: "User-Agent")
-
-        let (bytes, response) = try await URLSession.shared.bytes(for: req)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw NSError(domain: "TinyAsrDownload", code: -1, userInfo: [NSLocalizedDescriptionKey: "HTTP error"])
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            let delegate = FastFileDownloadDelegate(dest: dest, onProgress: onProgress, continuation: cont)
+            let cfg = URLSessionConfiguration.default
+            cfg.timeoutIntervalForRequest = 60
+            cfg.timeoutIntervalForResource = 600
+            let session = URLSession(configuration: cfg, delegate: delegate, delegateQueue: nil)
+            delegate.session = session
+            var req = URLRequest(url: url)
+            req.setValue("LiveSub-Mac/5.2", forHTTPHeaderField: "User-Agent")
+            session.downloadTask(with: req).resume()
         }
-
-        let expected = http.expectedContentLength
-        FileManager.default.createFile(atPath: dest.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: dest)
-        defer { try? handle.close() }
-
-        var buffer = Data()
-        buffer.reserveCapacity(65536)
-        var downloaded: Int64 = 0
-        var lastTick = Date.timeIntervalSinceReferenceDate
-
-        for try await byte in bytes {
-            buffer.append(byte)
-            if buffer.count >= 32768 {
-                handle.write(buffer)
-                downloaded += Int64(buffer.count)
-                buffer.removeAll(keepingCapacity: true)
-                let now = Date.timeIntervalSinceReferenceDate
-                if now - lastTick >= 0.15 {
-                    lastTick = now
-                    let frac = expected > 0 ? Double(downloaded) / Double(expected) : 0.3
-                    onProgress(frac, Double(downloaded) / 1_048_576.0, expected > 0 ? Double(expected) / 1_048_576.0 : -1)
-                }
-            }
-        }
-        if !buffer.isEmpty {
-            handle.write(buffer)
-            downloaded += Int64(buffer.count)
-        }
-        onProgress(1.0, Double(downloaded) / 1_048_576.0, expected > 0 ? Double(expected) / 1_048_576.0 : -1)
     }
 
     private func gunzipFile(from gzURL: URL, to destURL: URL) async throws -> Bool {
@@ -326,5 +299,82 @@ final class TinyAsrStreamingSession: @unchecked Sendable {
             }
         }
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// 原生满速 URLSessionDownloadTask 代理（避免逐字节 async 迭代限速与超时）
+private final class FastFileDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let dest: URL
+    private let onProgress: @Sendable (Double, Double, Double) -> Void
+    private var continuation: CheckedContinuation<Void, Error>?
+    private let lock = NSLock()
+    private var lastTick: TimeInterval = 0
+    var session: URLSession?
+
+    init(
+        dest: URL,
+        onProgress: @escaping @Sendable (Double, Double, Double) -> Void,
+        continuation: CheckedContinuation<Void, Error>
+    ) {
+        self.dest = dest
+        self.onProgress = onProgress
+        self.continuation = continuation
+    }
+
+    private func finish(_ result: Result<Void, Error>) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        let sess = session
+        session = nil
+        lock.unlock()
+        sess?.finishTasksAndInvalidate()
+        if let cont {
+            switch result {
+            case .success: cont.resume(returning: ())
+            case .failure(let err): cont.resume(throwing: err)
+            }
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        let now = Date.timeIntervalSinceReferenceDate
+        guard now - lastTick >= 0.12 else { return }
+        lastTick = now
+        let frac = totalBytesExpectedToWrite > 0
+            ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+            : 0.3
+        let mbDone = Double(totalBytesWritten) / 1_048_576.0
+        let mbTotal = totalBytesExpectedToWrite > 0 ? Double(totalBytesExpectedToWrite) / 1_048_576.0 : -1
+        onProgress(frac, mbDone, mbTotal)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            finish(.failure(NSError(domain: "TinyAsrDownload", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])))
+            return
+        }
+        do {
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: location, to: dest)
+            let size = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? 0
+            let mb = Double(size) / 1_048_576.0
+            onProgress(1.0, mb, mb)
+            finish(.success(()))
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            finish(.failure(error))
+        }
     }
 }

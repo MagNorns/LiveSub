@@ -138,7 +138,7 @@ struct MenuPopoverView: View {
 
                 // 远程自动检测新版本提示横幅（有新版本时显现）
                 if let upd = updater.availableUpdate {
-                    Button(action: { updater.openUpdateDownload() }) {
+                    Button(action: { updater.presentUpdateDialog() }) {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(en ? "New Version v\(upd.latestVersionName)" : "发现新版本 v\(upd.latestVersionName)")
@@ -766,7 +766,7 @@ struct MenuPopoverView: View {
 
                             if let msg = updater.checkMessage {
                                 if updater.availableUpdate != nil {
-                                    Button(action: { updater.openUpdateDownload() }) {
+                                    Button(action: { updater.presentUpdateDialog() }) {
                                         Text("\(msg)  ›")
                                             .font(.system(size: 11, weight: .bold))
                                             .foregroundColor(obsidian)

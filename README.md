@@ -6,10 +6,10 @@
 **Open-source alternative to Google Live Caption & Live Translate (System Audio, No Root, No Virtual Audio Driver)**  
 **免费离线开源实时悬浮字幕 · 内录同声传译 · 生肉视频/外语直播翻译（macOS 762 KB & Android 免 Root）**
 
-[![macOS](https://img.shields.io/badge/macOS-13%2B%20Apple%20Silicon%20(762KB)-09090B?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub-Mac.dmg)
+[![macOS](https://img.shields.io/badge/macOS-13%2B%20Apple%20Silicon%20(1.2MB)-09090B?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub-Mac.dmg)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(No%20Root)-09090B?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest/download/LiveSub.apk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
-[![Christmas Edition](https://img.shields.io/badge/v5.1.1-Christmas%20Snowfall%20❄️-27272A?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v5.2.0%20TinyASR-27272A?style=flat-square)](https://github.com/MagNorns/LiveSub/releases/latest)
 
 [English](#english) · [简体中文](#简体中文) · [Tiếng Việt](docs/README_vi.md) · [日本語](docs/README_ja.md) · [한국어](docs/README_ko.md) · [Español](docs/README_es.md) · [Direct Download](https://github.com/MagNorns/LiveSub/releases/latest) · [𝕏 @MagNornsX](https://x.com/MagNornsX)
 
@@ -92,11 +92,11 @@ Unlike microphone-only caption tools, LiveSub captures **internal system audio d
 | **macOS** | English, Japanese (日本語), Korean (한국어), Chinese (中文), French (Français), German (Deutsch), Spanish (Español) | Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, German, Spanish | English, 简体中文 |
 | **Android** | Auto-detect via **SenseVoice Small** (ZH/EN/JA/KO/YUE) or **Whisper** (99 languages) | 12 built-in presets (ZH, EN, JA, KO, VI, TH, ID, FR, DE, ES, RU, AR) + **Follow System (59+ languages)** | English, 简体中文 |
 
-### ❄️ What's New in v5.1.1 (Christmas Edition)
-- **Native macOS Desktop App (`762 KB` DMG, No Electron)**: Pure Swift + SwiftUI + `ScreenCaptureKit` Menu Bar app for Apple Silicon Macs. Captures system audio natively **without BlackHole or any virtual audio driver** — works even when your Mac speaker is muted or using wired/Bluetooth headphones.
-- **Zero-Cost Local ASR + Optional LLM Polish**: Uses Apple Neural Engine streaming speech-to-text on macOS and **Sherpa-ONNX** (`SenseVoice Small` / `Whisper`) offline models on Android, paired with instant free translation or BYOK Hybrid Polish (DeepSeek / ChatGPT / Gemini / Claude).
-- **🎄 Subtle Christmas Snowfall Ambiance**: Delicate low-CPU drifting snow particles on both Home & the floating subtitle overlay (toggleable anytime in Settings).
-- **Refined Monochrome UI**: Pure white linear vector `SYS ⇄ MIC` hot-swap pill on both platforms, smoother sentence chunking, built-in update notifications, and automatic local bilingual notes.
+### ✨ What's New in v5.2.0
+- **Telegram `TinyASR · 30MB` Offline Engine (Apache 2.0)**: Ultra-lightweight ~30 MB quantized INT4 streaming speech-to-text with built-in Silero VAD & punctuation — now the recommended default offline engine on Android and available on macOS (`1.2 MB` native DMG, still zero virtual audio driver!).
+- **Simplified 3-Tab Minimalist UI**: Consolidated navigation into **Home · Notes · Settings**, moving Engines, Appearance, and About into clean collapsible cards.
+- **macOS Menu Bar Right-Click Menu**: Right-click the LiveSub menu bar icon to start/stop live subtitles, open the popover, or quit in one click.
+- **In-App Update Changelog Dialog**: View full release notes before updating on both Android & macOS. Christmas snowfall is now off by default (toggleable anytime in Settings).
 
 ### macOS First-Launch Guide
 1. Open `LiveSub-Mac.dmg` and drag `LiveSub.app` into `Applications`.

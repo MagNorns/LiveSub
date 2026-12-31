@@ -1094,7 +1094,7 @@ class MainActivity : AppCompatActivity() {
                 binding.tvUpdateAction.text = if (en) "Update ›" else "立即更新 ›"
             }
             binding.cardUpdateBanner.setOnClickListener {
-                handleUpdateBannerClick(config)
+                showUpdateChangelogDialog(config)
             }
         } else {
             binding.cardUpdateBanner.visibility = View.GONE
@@ -1116,6 +1116,30 @@ class MainActivity : AppCompatActivity() {
         } else {
             binding.cardRemoteSponsor.visibility = View.GONE
         }
+    }
+
+    private fun showUpdateChangelogDialog(config: RemoteAppConfig) {
+        if (isDownloadingApkUpdate) return
+        val existing = readyUpdateApkFile
+        if (existing != null && existing.exists() && existing.length() > 1024L * 1024L) {
+            handleUpdateBannerClick(config)
+            return
+        }
+        val en = prefs.isEnglishUi
+        val rawNote = if (en) config.updateNoteEn.ifBlank { config.updateNoteZh } else config.updateNoteZh
+        val message = if (rawNote.isBlank()) {
+            if (en) "A newer version of LiveSub is ready to install." else "LiveSub 新版本已就绪，点击立即更新即可覆盖安装。"
+        } else {
+            rawNote
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (en) "What's New in v${config.latestVersionName}" else "发现新版本 v${config.latestVersionName}")
+            .setMessage(message)
+            .setPositiveButton(if (en) "Update Now" else "立即更新") { _, _ ->
+                handleUpdateBannerClick(config)
+            }
+            .setNegativeButton(if (en) "Later" else "稍后", null)
+            .show()
     }
 
     private fun handleUpdateBannerClick(config: RemoteAppConfig) {

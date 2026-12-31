@@ -22,9 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let btn = statusItem.button {
             btn.image = makeMenuBarIcon()
             btn.image?.isTemplate = true
-            btn.action = #selector(togglePopover(_:))
+            btn.action = #selector(handleStatusItemClick(_:))
             btn.target = self
-            btn.toolTip = "LiveSub 实时字幕"
+            btn.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            btn.toolTip = "LiveSub 实时字幕（左键打开 · 右键快捷菜单）"
         }
 
         let pop = NSPopover()
@@ -38,6 +39,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.showPopover()
         }
+    }
+
+    @objc private func handleStatusItemClick(_ sender: AnyObject?) {
+        let event = NSApp.currentEvent
+        let isRightClick = (event?.type == .rightMouseUp) || (event?.modifierFlags.contains(.control) == true)
+        if isRightClick {
+            showContextMenu()
+        } else {
+            togglePopover(sender)
+        }
+    }
+
+    private func showContextMenu() {
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+        let en = AppSettings.shared.isEnglishUi
+        let running = LiveCaptureEngine.shared.isRunning
+        let menu = NSMenu()
+
+        let toggleTitle = running
+            ? (en ? "Stop Live Subtitles" : "停止实时字幕")
+            : (en ? "Start Live Subtitles" : "快速启动字幕")
+        let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(quickToggleCapture), keyEquivalent: "")
+        toggleItem.target = self
+        menu.addItem(toggleItem)
+
+        let openItem = NSMenuItem(title: en ? "Open LiveSub" : "打开 LiveSub", action: #selector(openPopoverFromMenu), keyEquivalent: "")
+        openItem.target = self
+        menu.addItem(openItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let quitItem = NSMenuItem(title: en ? "Quit LiveSub" : "退出 LiveSub", action: #selector(quitAppFromMenu), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        statusItem.menu = nil
+    }
+
+    @objc private func quickToggleCapture() {
+        let engine = LiveCaptureEngine.shared
+        if engine.isRunning {
+            engine.stop()
+            OverlayPanelController.shared.hide()
+        } else {
+            OverlayPanelController.shared.show()
+            Task { await engine.start() }
+        }
+    }
+
+    @objc private func openPopoverFromMenu() {
+        showPopover()
+    }
+
+    @objc private func quitAppFromMenu() {
+        LiveCaptureEngine.shared.stop()
+        NSApp.terminate(nil)
     }
 
     @objc private func togglePopover(_ sender: AnyObject?) {

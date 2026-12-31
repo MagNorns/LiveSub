@@ -50,7 +50,7 @@ class RemoteConfigManager(private val context: Context) {
 
     companion object {
         private const val TAG = "RemoteConfigManager"
-        const val CURRENT_VERSION_CODE = 11
+        const val CURRENT_VERSION_CODE = 12
         const val CURRENT_VERSION_NAME = "5.1.1"
 
         private val CONFIG_URLS = listOf(
